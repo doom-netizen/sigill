@@ -1,4 +1,4 @@
--- Layout: geometry of the stepped mountain.
+-- Layout: geometry of a stepped mountain (any of the three).
 --
 -- Positions on a terrace are described by a perimeter parameter t in [0,1)
 -- going around the square mountain. t = 0, .25, .5, .75 are the middles of the
@@ -9,7 +9,10 @@
 -- B(k), is a dead end around a corner: that is where the secrets hide.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Mountains = require(Shared:WaitForChild("Mountains"))
+
+type Spec = Mountains.Spec
 
 local Layout = {}
 
@@ -32,29 +35,29 @@ function Layout.side(j: number): (Vector3, Vector3)
 	return NORMALS[j + 1], TANGENTS[j + 1]
 end
 
-function Layout.inner(k: number): number
+function Layout.inner(m: Spec, k: number): number
 	if k < 0 then
-		return Config.R[0]
+		return m.R[0]
 	end
-	return Config.R[k + 1]
+	return m.R[k + 1]
 end
 
-function Layout.outer(k: number): number
+function Layout.outer(m: Spec, k: number): number
 	if k < 0 then
-		return Config.GROUND_HALF
+		return m.R[0] + 400
 	end
-	return Config.R[k]
+	return m.R[k]
 end
 
-function Layout.mid(k: number): number
+function Layout.mid(m: Spec, k: number): number
 	if k < 0 then
-		return Config.R[0] + 40
+		return m.R[0] + 40
 	end
-	return (Layout.inner(k) + Layout.outer(k)) / 2
+	return (Layout.inner(m, k) + Layout.outer(m, k)) / 2
 end
 
-function Layout.width(k: number): number
-	return Layout.outer(k) - Layout.inner(k)
+function Layout.width(m: Spec, k: number): number
+	return Layout.outer(m, k) - Layout.inner(m, k)
 end
 
 function Layout.A(k: number): number
@@ -65,24 +68,23 @@ function Layout.B(k: number): number
 	return (0.75 * (k + 1)) % 1
 end
 
--- Ramp length (along the cliff) for a ramp ascent from terrace k.
-function Layout.rampLength(k: number): number
-	return math.min(64, Layout.inner(k) - 4)
+function Layout.rampLength(m: Spec, k: number): number
+	return math.min(64, Layout.inner(m, k) - 4)
 end
 
--- World point on terrace k's walking surface at perimeter t, `radial` studs
--- from the center (measured along the face normal), raised by yOff.
-function Layout.point(k: number, t: number, radial: number, yOff: number?): (Vector3, Vector3, Vector3)
+-- World point on terrace k's surface at perimeter t, `radial` studs from the
+-- mountain's center (along the face normal), raised by yOff.
+function Layout.point(m: Spec, k: number, t: number, radial: number, yOff: number?): (Vector3, Vector3, Vector3)
 	local _, u, n, tan = Layout.frame(t)
 	local p = n * radial + tan * (u * radial)
-	return Vector3.new(p.X, Config.H(k) + (yOff or 0), p.Z), n, tan
+	return Vector3.new(m.center.X + p.X, m.H(k) + (yOff or 0), m.center.Z + p.Z), n, tan
 end
 
 -- Same but with an explicit tangent offset s along side j (straight lines).
-function Layout.strip(k: number, j: number, s: number, radial: number, yOff: number?): Vector3
+function Layout.strip(m: Spec, k: number, j: number, s: number, radial: number, yOff: number?): Vector3
 	local n, tan = Layout.side(j)
 	local p = n * radial + tan * s
-	return Vector3.new(p.X, Config.H(k) + (yOff or 0), p.Z)
+	return Vector3.new(m.center.X + p.X, m.H(k) + (yOff or 0), m.center.Z + p.Z)
 end
 
 local function circDist(a: number, b: number): number
@@ -90,32 +92,42 @@ local function circDist(a: number, b: number): number
 end
 Layout.circDist = circDist
 
+-- K2's narrow ledges: part of the trail where the outer half has crumbled.
+Layout.NARROW_T = 0.3
+Layout.NARROW_LEN = 30
+Layout.NARROW_KEEP = 6
+function Layout.hasNarrow(m: Spec, k: number): boolean
+	return m.narrows and k >= 0 and Layout.inner(m, k) >= 60 and Layout.width(m, k) > Layout.NARROW_KEEP + 6
+end
+
 -- Is perimeter position t on terrace k free for random decoration?
-function Layout.isClear(k: number, t: number): boolean
+function Layout.isClear(m: Spec, k: number, t: number): boolean
 	local A, B = Layout.A(k), Layout.B(k)
 	if circDist(t, A) < 0.04 then
-		return false -- arrival + checkpoint
+		return false
 	end
 	if circDist(t, B) < 0.03 then
-		return false -- ascent
+		return false
 	end
-	local ascent = Config.ASCENT[k]
-	if ascent == "ramp" then
-		local span = Layout.rampLength(k) / Layout.inner(k) * 0.125
+	if m.ascent[k] == "ramp" then
+		local span = Layout.rampLength(m, k) / Layout.inner(m, k) * 0.125
 		local d = (B - t) % 1
 		if d < span + 0.02 then
 			return false
 		end
 	end
 	if circDist(t, A + 0.5) < 0.04 then
-		return false -- crevasse
+		return false
 	end
 	if circDist(t, A + 0.07) < 0.05 then
-		return false -- camp / pickup
+		return false
+	end
+	if Layout.hasNarrow(m, k) and circDist(t, A + Layout.NARROW_T) < 0.04 then
+		return false
 	end
 	local past = (t - B) % 1
 	if past > 0.03 and past < 0.235 then
-		return false -- secret zone + barrier
+		return false
 	end
 	return true
 end

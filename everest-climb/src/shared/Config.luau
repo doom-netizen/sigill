@@ -1,176 +1,117 @@
 -- Config: every tunable number and every joke lives here.
--- Shared by server and client (ReplicatedStorage.Shared.Config).
+-- Mountain shapes live in Mountains.luau.
 
 local Config = {}
 
----------------------------------------------------------------------------
--- MOUNTAIN SHAPE
--- The mountain is a stepped pyramid of studded blocks. Block k is a square
--- of half-size R[k]. The ring left on top of block k (between R[k+1] and
--- R[k]) is "terrace k": the walkable trail. Cliffs between terraces can only
--- be crossed with tools (or the occasional ramp). Jumping is disabled.
----------------------------------------------------------------------------
 Config.SLAB = 8 -- thickness of the walkable snow layer on every terrace
-Config.R = { [0] = 250, [1] = 214, [2] = 180, [3] = 148, [4] = 118, [5] = 90, [6] = 66, [7] = 46, [8] = 30, [9] = 16 }
-Config.LAST_TERRACE = 8 -- terraces 0..8, block 9 is the summit
-Config.SUMMIT_BLOCK = 9
-Config.GROUND_HALF = 700
-
-function Config.H(k: number): number
-	if k < 0 then
-		return 0
-	end
-	return 30 + 32 * k
-end
-
-Config.SUMMIT_Y = Config.H(Config.SUMMIT_BLOCK)
-
--- Real-world altitude shown on the HUD (base camp -> summit).
-Config.BASE_ALT = 5364
-Config.SUMMIT_ALT = 8849
-
-function Config.altitude(y: number): number
-	local f = math.clamp(y / Config.SUMMIT_Y, 0, 1)
-	return math.floor(Config.BASE_ALT + f * (Config.SUMMIT_ALT - Config.BASE_ALT))
-end
-
--- Which terrace a height belongs to (-1 = base camp ground, 9 = summit).
-function Config.terraceAt(y: number): number
-	local best = -1
-	for k = 0, Config.SUMMIT_BLOCK do
-		if y >= Config.H(k) - 3 then
-			best = k
-		end
-	end
-	return best
-end
-
-Config.ZONE_NAMES = {
-	[-1] = "Base Camp",
-	[0] = "Khumbu Icefall",
-	[1] = "Camp 1",
-	[2] = "Western Cwm",
-	[3] = "Camp 2",
-	[4] = "Lhotse Face",
-	[5] = "Yellow Band (Camp 3)",
-	[6] = "South Col (Camp 4)",
-	[7] = "The Balcony",
-	[8] = "The Step",
-	[9] = "THE SUMMIT",
-}
-
--- How you get from terrace k up to terrace k+1 (k = -1 is the ground).
---   ramp   : walk up a snowy ramp
---   truss  : a fixed ladder that is always there
---   ladder : an orange ladder marker; equip the Ladder tool and click near it
---   ice    : a blue ice wall; equip the Ice Axe and walk into it
-Config.ASCENT = {
-	[-1] = "ramp",
-	[0] = "truss",
-	[1] = "ladder",
-	[2] = "ramp",
-	[3] = "ice",
-	[4] = "ice",
-	[5] = "ladder",
-	[6] = "ramp",
-	[7] = "ice",
-	[8] = "truss",
-}
-
--- Crevasses cut across the trail halfway around each terrace.
---   bridge : lay the Ladder across it (Khumbu-style)
---   rope   : equip the Rope, click a rope post, then cross hand-over-hand
-Config.CREVASSE = {
-	[0] = "bridge",
-	[1] = "rope",
-	[2] = "bridge",
-	[4] = "rope",
-	[5] = "bridge",
-	[6] = "rope",
-	[8] = "rope",
-}
 Config.CREVASSE_WIDTH = 14
-
--- Camps have a fire (warmth), hot cocoa and Dave the Sherpa.
-Config.CAMPS = {
-	[1] = "Camp 1",
-	[3] = "Camp 2",
-	[5] = "Camp 3",
-	[6] = "Camp 4",
-	[8] = "Last Snack Stop",
-}
-
--- Tool pickups. Ground pickup is at base camp.
-Config.PICKUPS = {
-	[-1] = "Ladder",
-	[1] = "Rope",
-	[3] = "Ice Axe",
-}
+Config.WORLD_MIN = Vector3.new(-1500, 0, -1700)
+Config.WORLD_MAX = Vector3.new(1750, 0, 950)
+Config.VALLEY_ALT = 4800 -- altitude shown when you're between mountains
 
 Config.WALK_SPEED = 18
 Config.TOOL_RANGE = 16 -- how close you must be to a marker/post to use a tool on it
 Config.DEPLOY_SECONDS = 150 -- ladders and ropes stay up this long
 
----------------------------------------------------------------------------
--- COLD
----------------------------------------------------------------------------
-function Config.tempAt(y: number): number
-	return -4 - 34 * math.clamp(y / Config.SUMMIT_Y, 0, 1)
-end
-Config.COLD_RATE = 0.0175 -- warmth lost per second per degree below zero
-Config.HEAT_RATE = 14 -- warmth regained per second by a fire
+-- Day/night. A full day takes this many real minutes (0 = always 9:18 am).
+Config.DAY_MINUTES = 24
+Config.START_CLOCK = 9.3
+Config.NIGHT_TEMP = -6
 
 ---------------------------------------------------------------------------
--- WEATHER
+-- COLD & EXHAUSTION
+---------------------------------------------------------------------------
+Config.COLD_RATE = 0.0175 -- warmth lost per second per degree below zero
+Config.HEAT_RATE = 14 -- warmth regained per second by a fire
+Config.ENERGY_WALK = 0.075 -- energy per second while walking (x altitude)
+Config.ENERGY_CLIMB = 0.45 -- energy per second while climbing (x altitude)
+Config.ENERGY_REST = 0.5 -- energy per second standing still
+Config.ENERGY_FIRE = 3 -- energy per second by a fire
+Config.SLEEP_SECONDS = 7
+
+---------------------------------------------------------------------------
+-- WEATHER. Each mountain runs its own weather (see Mountains.weather).
 ---------------------------------------------------------------------------
 Config.WEATHER = {
 	Clear = {
-		weight = 4, min = 70, max = 120, temp = 0, snow = 0, wind = 0,
+		min = 70, max = 120, temp = 0, snow = 0, wind = 0,
 		density = 0.526, haze = 0, cover = 0.711, brightness = 3.2,
 		color = Color3.fromRGB(199, 212, 228),
 		forecast = "Clear skies! Enjoy it. It won't last.",
 	},
 	Snow = {
-		weight = 4, min = 50, max = 90, temp = -5, snow = 70, wind = 6,
+		min = 50, max = 90, temp = -5, snow = 70, wind = 6,
 		density = 0.6, haze = 1, cover = 0.85, brightness = 2.4,
 		color = Color3.fromRGB(205, 214, 228),
 		forecast = "Light snow. Every flake is a tiny 1x1 plate. Retro!",
 	},
 	Blizzard = {
-		weight = 2, min = 35, max = 60, temp = -15, snow = 230, wind = 34,
+		min = 35, max = 60, temp = -15, snow = 230, wind = 34,
 		density = 0.76, haze = 3, cover = 0.95, brightness = 1.6,
 		color = Color3.fromRGB(214, 222, 234),
-		forecast = "BLIZZARD! Walking into the wind is slow. Find a fire!",
+		forecast = "BLIZZARD! Walking into the wind is slow. Find a fire or pitch your tent!",
 	},
 	Whiteout = {
-		weight = 1, min = 20, max = 35, temp = -20, snow = 300, wind = 45,
+		min = 20, max = 35, temp = -20, snow = 300, wind = 45,
 		density = 0.88, haze = 6, cover = 1, brightness = 1.2,
 		color = Color3.fromRGB(235, 238, 243),
 		forecast = "WHITEOUT. You can't see. Neither can the Yeti. Probably.",
 	},
 	Fog = {
-		weight = 2, min = 40, max = 70, temp = -8, snow = 12, wind = 2,
+		min = 40, max = 70, temp = -8, snow = 12, wind = 2,
 		density = 0.8, haze = 2, cover = 0.9, brightness = 2,
 		color = Color3.fromRGB(180, 190, 205),
-		forecast = "Freezing fog rolls in. Something is watching. (It's fine.)",
+		forecast = "Freezing fog rolls in. Stay on the trail. Don't follow anyone you don't know.",
+	},
+	Tempest = {
+		min = 30, max = 50, temp = -25, snow = 320, wind = 60,
+		density = 0.84, haze = 5, cover = 1, brightness = 0.9,
+		color = Color3.fromRGB(150, 160, 180),
+		forecast = "!! TEMPEST !! Violent gusts and FALLING ICE. Stand still to brace. Get off the cliffs!",
+		violent = true,
 	},
 }
-Config.WEATHER_ORDER = { "Clear", "Snow", "Blizzard", "Whiteout", "Fog" }
+Config.WEATHER_ORDER = { "Clear", "Snow", "Blizzard", "Whiteout", "Fog", "Tempest" }
+
+-- Tempest hazards
+Config.GUST_SPEED = 55 -- how hard a gust shoves you (studs/s)
+Config.ICEFALL_KNOCK = 70
 
 ---------------------------------------------------------------------------
--- SECRETS (Easter eggs). They are all OFF the main trail: the trick is to
--- keep walking PAST the ladder / ice wall / ramp instead of going up it, or
--- to wander away from the path at base camp.
+-- ECONOMY: Yak Bucks
+---------------------------------------------------------------------------
+Config.CURRENCY = "Yak Bucks"
+Config.REWARD_SECRET = 40
+Config.REWARD_CLUE = 25
+Config.REWARD_LEGEND = 60
+Config.REWARD_CHECKPOINT = 5
+Config.REWARD_FINAL = 1000
+
+Config.UPGRADES = {
+	{ id = "Jacket", name = "Insulated Jacket", desc = "Lose warmth slower.", costs = { 100, 250, 500 }, values = { 0.2, 0.35, 0.5 }, unit = "less cold" },
+	{ id = "Oxygen", name = "Oxygen Tank", desc = "Get exhausted slower up high.", costs = { 150, 350, 700 }, values = { 0.25, 0.45, 0.65 }, unit = "less tiring" },
+	{ id = "Gloves", name = "Climbing Gloves", desc = "Climb ice and cross ropes faster.", costs = { 80, 200, 400 }, values = { 0.25, 0.5, 0.75 }, unit = "faster" },
+	{ id = "Boots", name = "Snow Boots", desc = "Walk faster.", costs = { 100, 250, 500 }, values = { 1, 2, 3 }, unit = "speed" },
+	{ id = "Crampons", name = "Crampons", desc = "Gusts and icefall shove you less.", costs = { 120, 400 }, values = { 0.4, 0.75 }, unit = "less shove" },
+	{ id = "Helmet", name = "Climbing Helmet", desc = "Falling ice bonks off your head. Mostly.", costs = { 300 }, values = { 0.85 }, unit = "less bonk" },
+	{ id = "Thermos", name = "Thermos", desc = "Carry hot cocoa with you. Refills at camps and when you sleep.", costs = { 100, 250, 450 }, values = { 1, 2, 3 }, unit = "cups" },
+	{ id = "Headlamp", name = "Headlamp", desc = "See in the dark. See things IN the dark.", costs = { 150 }, values = { 1 }, unit = "" },
+}
+
+---------------------------------------------------------------------------
+-- SECRETS (Easter eggs). All OFF the main trail: keep walking PAST the
+-- ladder / ice wall / ramp instead of going up it, or wander the valley.
 ---------------------------------------------------------------------------
 Config.SECRETS = {
+	-- Everest
 	{ id = "Penguin", name = "Lost Penguin", title = "SECRET: The Lost Penguin",
 		text = "A penguin. On Everest. It stares at you and says: \"Don't. I KNOW I'm on the wrong pole.\"" },
 	{ id = "DevDoor", name = "Staff Only Door", title = "SECRET: Staff Only",
 		text = "You open the door. Inside: a desk, a cold pizza and a sticky note that says \"TODO: finish mountain\". You close the door and pretend you saw nothing." },
 	{ id = "Snowman", name = "Chillin' Snowman", title = "SECRET: The Chillin' Snowman",
 		text = "A snowman in sunglasses, relaxing in a beach chair under an umbrella. He's living his best life. Chillin'. Literally." },
-	{ id = "Alien", name = "Frozen Alien", title = "SECRET: ALIEN IN THE ICE!",
-		text = "A little green ALIEN frozen solid in the mountain wall! The note says: \"Landed for one selfie. Got stuck. DO NOT THAW.\" ...Did it just wink at you?" },
+	{ id = "Alien", name = "Frozen Alien", title = "SECRET: ALIEN IN THE ICE",
+		text = "A little green alien, frozen solid inside the mountain wall. Arms out. Eyes open. Nobody knows how long it's been here, or how it got inside a mountain." },
 	{ id = "Pizza", name = "Pizza Guy", title = "SECRET: Pizza Delivery",
 		text = "A frozen pizza delivery guy. \"Large pepperoni for... 'The Summit'? I've been looking for six years. Is anyone going to tip me?\"" },
 	{ id = "Toilet", name = "Golden Toilet", title = "SECRET: World's Highest Toilet",
@@ -179,15 +120,32 @@ Config.SECRETS = {
 		text = "AIR: $99.99 (SOLD OUT). SNACKS: $2.00 (frozen into one giant snack). You press every button anyway." },
 	{ id = "WiFi", name = "Mountain Wi-Fi", title = "SECRET: FIVE BARS!",
 		text = "A Wi-Fi router duct-taped to a rock. Full signal! 1 new message from Mom: \"are u wearing a jacket\"" },
+	{ id = "YetiCave", name = "The Yeti's Cave", title = "CRYPTID FOUND: THE YETI",
+		text = "THE YETI: \"Okay. You found me. Please don't tell the internet.\" He's watching TV... and the TV is showing YOU. Right now. Mystery solved?? (It is not.)" },
+	-- Valley
 	{ id = "IceWorm", name = "Lake Brr", title = "MYSTERY: The Thing Under Lake Brr",
 		text = "Something long and dark swims under the ice. Scientists say it's \"just a shadow\". Shadows don't have that many teeth. UNSOLVED." },
 	{ id = "Socks", name = "Lost Sock Dimension", title = "SECRET: The Lost Sock Dimension",
 		text = "So THIS is where every sock your dryer ever ate ends up. You spot one of yours. You leave it. It has a new life now." },
-	{ id = "YetiCave", name = "The Yeti's Cave", title = "CRYPTID FOUND: THE YETI",
-		text = "THE YETI: \"Okay. You found me. Please don't tell the internet.\" He's watching TV... and the TV is showing YOU. Right now. Mystery solved?? (It is not.)" },
+	{ id = "Telescope", name = "Coin Telescope", title = "EERIE: The Telescope",
+		text = "You drop a coin in and look at K2's ridge. There's a tall, thin figure standing perfectly still up there. You blink. It's gone. The telescope's photo slot spits out a picture anyway." },
+	-- Fuji
+	{ id = "Jizo", name = "Stone Statue", title = "EERIE: The Little Statue",
+		text = "A little stone statue with a red bib. You're sure it was facing the cliff when you walked up. It's facing you now. It will always be facing you." },
+	{ id = "Lanterns", name = "Lantern Path", title = "EERIE: The Lantern Path",
+		text = "A line of paper lanterns, freshly lit, leading straight into solid rock. There are no footprints in the snow. Not even yours, behind you." },
+	-- K2
+	{ id = "AbandonedCamp", name = "Abandoned Camp", title = "EERIE: The Abandoned Camp",
+		text = "A tent, cut open FROM THE INSIDE. Boots still here. A notebook: \"Day 4. It knocks. Three knocks. Always three. Tonight I'm not answering.\" The footprints lead to the edge... and stop." },
+	{ id = "Radio", name = "Old Radio", title = "EERIE: The Numbers Station",
+		text = "Static... then a flat voice: \"...seven... three... nine... it is under the ice... it is under the ice... seven... three...\" You switch it off. It keeps talking for a second." },
+	{ id = "Shadow", name = "The Wrong Shadow", title = "EERIE: The Wrong Shadow",
+		text = "A long shadow of a very tall person lies across the snow. Nobody is standing here. Nothing is standing here. The shadow points TOWARDS the sun." },
+	{ id = "MirrorIce", name = "Mirror Ice", title = "EERIE: The Mirror Ice",
+		text = "A sheet of ice polished like a mirror. You see yourself. You wave. Your reflection waves back... a second late. Then it smiles. You weren't smiling." },
 }
 
--- The Yeti mystery: find all 4 clues to unseal the cave at The Balcony.
+-- The Yeti mystery: find all 4 clues to unseal the cave at Everest's Balcony.
 Config.YETI_CLUES = {
 	{ id = "Photo", title = "YETI CLUE 1/4: Blurry Photo",
 		text = "A blurry photo of... something big and white. Could be a Yeti. Could be a guy in a coat. Could be a thumb." },
@@ -200,13 +158,48 @@ Config.YETI_CLUES = {
 }
 
 ---------------------------------------------------------------------------
+-- LEGENDS: cryptids that are mostly rumor. You document one by getting a
+-- (terrible, grainy) photo of it. Some you never see at all.
+---------------------------------------------------------------------------
+Config.LEGENDS = {
+	{ id = "Yeti", name = "The Yeti", where = "Everest & K2, in blizzards",
+		rumor = "Huge. Pale. Walks upright through storms and is gone before the snow settles." },
+	{ id = "TallMan", name = "The Tall Man of the Ridge", where = "Any ridge, in fog or at night",
+		rumor = "Twelve feet tall and thin as a ski pole. Stands on ridges, perfectly still. Never moves while you're looking. Never there when you look again." },
+	{ id = "PaleClimber", name = "The Pale Climber", where = "Ahead of you on the trail, in snow and fog",
+		rumor = "A climber in an old red coat, always a little way up the trail. Never gets closer. Leaves no footprints. Climbing since 1924, some say." },
+	{ id = "Knocker", name = "The Knocker", where = "Outside your tent, at night",
+		rumor = "Nobody has seen it. Everyone has heard it. Three knocks on your tent in the dark. Always three. Never any footprints in the morning." },
+	{ id = "Stag", name = "The Hollow Stag", where = "Mount Fuji, in fog or at night",
+		rumor = "A stag with antlers like dead branches and nothing where its face should be. Only ever seen on Fuji. Only ever seen once." },
+	{ id = "Worm", name = "The Thing Under Lake Brr", where = "Lake Brr, in the valley",
+		rumor = "Long. Dark. Under the ice. Some say it's a shadow. Shadows don't have that many teeth." },
+	{ id = "Watcher", name = "The Watcher in the Ice", where = "???",
+		rumor = "Every rumor ends the same way: 'it felt like something was watching.' Something was." },
+}
+
+Config.RUMOR_SOURCES = {
+	"a Sherpa named Pemba", "a guy called Steve", "a German climber", "two hikers from Ohio",
+	"a weather researcher", "a lost tourist in flip-flops", "a very nervous yak herder", "an influencer (no followers)",
+	"a retired ski instructor", "Dave the Sherpa's cousin Gary",
+}
+
+Config.RUMOR_ENDINGS = {
+	"They took one photo. Then it was gone. Nobody's seen it since.",
+	"The photo was developed this morning. It's pinned on the radio shack wall.",
+	"They swear it's real. The photo is all that's left.",
+	"Search parties found nothing. Not even tracks.",
+	"Their camera only had one shot left. Lucky.",
+}
+
+---------------------------------------------------------------------------
 -- JOKES
 ---------------------------------------------------------------------------
 Config.CREVASSE_MESSAGES = {
 	"You fell into a crevasse. A penguin saw. He's telling everyone.",
 	"Crevasse: 1. You: 0.",
 	"Gravity still works up here. Who knew?",
-	"A very tired helicopter carried you back to your checkpoint.",
+	"A very tired helicopter carried you back.",
 	"That crevasse was 3,000 meters deep. You're fine. Somehow.",
 }
 
@@ -219,9 +212,15 @@ Config.FREEZE_MESSAGES = {
 
 Config.COLD_QUIPS = {
 	"Your nose is no longer on speaking terms with you.",
-	"Find a campfire! Your fingers are turning into fish sticks.",
+	"Find a campfire, drink cocoa, or pitch your TENT and sleep!",
 	"Brr. Your teeth are chattering in Morse code. It says 'HELP'.",
 	"Hot cocoa would be really nice right about now. Hint hint.",
+}
+
+Config.TIRED_QUIPS = {
+	"You're exhausted. Equip your TENT and set up camp. Even on a wall!",
+	"Your legs have stopped taking your calls. Time to camp.",
+	"So... tired... Pitch your tent and sleep it off.",
 }
 
 Config.ALTITUDE_QUIPS = {
@@ -238,12 +237,16 @@ Config.DAVE_LINES = {
 	"Pro tip: don't lick the ice axe. Trust me.",
 	"The Yeti? Doesn't exist. (He still owes me 20 bucks.)",
 	"Jumping? Up here? In THIS economy?",
-	"Cold? Stand by the fire. Or drink cocoa. Or both. I'm not your mom.",
+	"Cold or tired? Pitch your tent and sleep. You can even hang it off an ice wall. Real climbers do that.",
 	"Some say if you go PAST the ladders instead of up them, you find weird stuff.",
-	"I heard something green is frozen in the wall up at Lhotse Face. Something... with antennae.",
+	"There's something frozen in the wall up at Lhotse Face. Don't stare at it too long.",
 	"The lake at base camp? I don't swim there. Nobody swims there. Don't ask.",
 	"Orange flags = ladder spots. Rope posts = rope spots. Blue ice = axe spot. Easy!",
-	"Fun fact: there are 1,500 stars up here and I've named all of them Dave.",
+	"Bring each Summit Stone to the old monastery. Fuji, Everest, K2. Then we'll talk.",
+	"If you hear three knocks on your tent tonight... don't answer. Just don't.",
+	"See someone in a red coat up ahead on the trail? Don't try to catch up.",
+	"Gary at the gear shop sells upgrades for Yak Bucks. You get Bucks for summits and secrets.",
+	"K2 eats Everest climbers for breakfast. Get every upgrade you can afford first.",
 }
 
 return Config

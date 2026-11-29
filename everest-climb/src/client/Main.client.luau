@@ -1,4 +1,4 @@
--- EVEREST: NO JUMPING ALLOWED - client entry point.
+-- PEAKS: NO JUMPING ALLOWED - client entry point.
 
 local Movement = require(script.Parent.Movement)
 local Effects = require(script.Parent.Effects)

@@ -1,5 +1,5 @@
 {
-  "name": "EverestNoJumping",
+  "name": "PeaksNoJumping",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {

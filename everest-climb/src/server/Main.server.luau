@@ -1,17 +1,21 @@
--- EVEREST: NO JUMPING ALLOWED
--- Server entry point. Builds the whole mountain from studded parts at
--- startup, then runs weather, cold, cryptids and progress.
+-- PEAKS: NO JUMPING ALLOWED
+-- Server entry point. Builds three mountains (Fuji, Everest, K2) and the valley
+-- out of studded parts at startup, then runs weather, vitals, hazards,
+-- legends, camping and progress.
 
 local StarterPlayer = game:GetService("StarterPlayer")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- No jumping for anyone, ever.
 StarterPlayer.CharacterUseJumpPower = true
 StarterPlayer.CharacterJumpPower = 0
 StarterPlayer.CharacterJumpHeight = 0
 StarterPlayer.AutoJumpEnabled = false
--- Hold spawning until the mountain exists (otherwise you'd spawn inside it).
+-- Hold spawning until the world exists (otherwise you'd spawn inside a mountain).
 Players.CharacterAutoLoads = false
+
+local Mountains = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Mountains"))
 
 local modules = script.Parent
 local LightingSetup = require(modules.LightingSetup)
@@ -20,21 +24,25 @@ local Progress = require(modules.Progress)
 local Tools = require(modules.Tools)
 local Mountain = require(modules.Mountain)
 local Features = require(modules.Features)
+local Hub = require(modules.Hub)
 local EasterEggs = require(modules.EasterEggs)
-local Cold = require(modules.Cold)
-local Cryptids = require(modules.Cryptids)
+local Vitals = require(modules.Vitals)
+local Camping = require(modules.Camping)
+local Hazards = require(modules.Hazards)
+local Legends = require(modules.Legends)
 
 LightingSetup.apply()
 Weather.start()
 Progress.init()
 Tools.init()
+Tools.setHandler("Tent", Camping.place)
+Tools.setHandler("Thermos", Vitals.drinkThermos)
 
 local world = workspace:FindFirstChild("Everest") or Instance.new("Folder")
 world.Name = "Everest"
 world:ClearAllChildren()
 world.Parent = workspace
 
--- remove the default baseplate if the place still has one
 local baseplate = workspace:FindFirstChild("Baseplate")
 if baseplate then
 	baseplate:Destroy()
@@ -46,10 +54,16 @@ for _, child in workspace:GetChildren() do
 end
 
 local t0 = os.clock()
-Mountain.build(world)
-Features.build(world)
+Mountain.buildValley(world)
+for _, m in Mountains.list do
+	local folder = Mountain.build(world, m)
+	Features.build(folder, m)
+	task.wait() -- let the server breathe between mountains
+end
+Hub.build(world)
 EasterEggs.build(world)
-print(("[Everest] mountain built in %.2fs (%d parts)"):format(os.clock() - t0, #world:GetDescendants()))
+Camping.init(world)
+print(("[Peaks] world built in %.2fs (%d instances)"):format(os.clock() - t0, #world:GetDescendants()))
 workspace:SetAttribute("EverestReady", true)
 
 Players.CharacterAutoLoads = true
@@ -61,5 +75,6 @@ for _, p in Players:GetPlayers() do
 	end
 end
 
-Cold.start()
-Cryptids.start()
+Vitals.start()
+Hazards.start(world)
+Legends.start()

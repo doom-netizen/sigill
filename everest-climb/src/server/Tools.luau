@@ -1,12 +1,13 @@
--- Tools: the Ladder, the Rope and the Ice Axe.
+-- Tools: Ladder, Rope, Ice Axe, Golden Ice Axe, Tent and Thermos.
 --
---  * Ladder  : equip, then click near an orange LADDER MARKER. A ladder
---              appears (up a cliff, or across a crevasse).
---  * Rope    : equip, then click near a ROPE POST. A rope is strung across the
---              gap; press E at a post to cross hand-over-hand.
---  * Ice Axe : equip and walk into BLUE ICE to climb it (handled on the client).
+--  * Ladder  : equip, click near an orange LADDER MARKER -> ladder appears.
+--  * Rope    : equip, click near a ROPE POST -> rope strung; press E to cross.
+--  * Ice Axe : equip and walk into BLUE ICE to climb (client side).
+--  * Tent    : equip and click to set up camp. On an ice wall or ladder it
+--              becomes a portaledge hanging off the cliff. Sleep in it.
+--  * Thermos : click to drink hot cocoa you carry with you.
 --
--- Deployed gear is shared by everyone on the server and lasts a few minutes.
+-- Deployed ladders/ropes are shared by everyone on the server for a few minutes.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,21 +22,8 @@ local Tools = {}
 
 local templates: { [string]: Tool } = {}
 
-type Marker = {
-	pad: BasePart,
-	deploy: () -> Instance,
-	model: Instance?,
-	expires: number,
-}
-type Rope = {
-	a: BasePart,
-	b: BasePart,
-	aPos: Vector3,
-	bPos: Vector3,
-	model: Instance?,
-	expires: number,
-	prompts: { ProximityPrompt },
-}
+type Marker = { pad: BasePart, deploy: () -> Instance, model: Instance?, expires: number }
+type Rope = { a: BasePart, b: BasePart, aPos: Vector3, bPos: Vector3, model: Instance?, expires: number, prompts: { ProximityPrompt } }
 
 local ladders: { Marker } = {}
 local ropes: { Rope } = {}
@@ -47,7 +35,7 @@ local function weld(a: BasePart, b: BasePart)
 	w.Parent = a
 end
 
-local function makeTool(name: string, tip: string, build: (handle: BasePart) -> ()): Tool
+local function makeTool(name: string, tip: string, build: (handle: BasePart, tool: Tool) -> ()): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = name
 	tool.ToolTip = tip
@@ -56,12 +44,10 @@ local function makeTool(name: string, tip: string, build: (handle: BasePart) -> 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
 	handle.Size = Vector3.new(0.4, 2, 0.4)
-	handle.CanCollide = false
-	handle.Massless = true
 	handle.TopSurface = Enum.SurfaceType.Studs
 	handle.BottomSurface = Enum.SurfaceType.Inlet
 	handle.Parent = tool
-	build(handle)
+	build(handle, tool)
 	for _, d in tool:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
@@ -73,36 +59,55 @@ local function makeTool(name: string, tip: string, build: (handle: BasePart) -> 
 	return tool
 end
 
-local function buildTemplates()
-	templates["Ice Axe"] = makeTool("Ice Axe", "Equip and walk into BLUE ICE to climb", function(h)
-		h.Color = C.WoodDark
+local function axe(name: string, shaft: Color3, head: Color3, tip: string)
+	templates[name] = makeTool(name, tip, function(h, tool)
+		h.Color = shaft
 		h.Size = Vector3.new(0.4, 3, 0.4)
-		local head = Build.part(h.Parent, Vector3.new(0.3, 0.4, 2), h.CFrame * CFrame.new(0, 1.4, -0.5), C.Metal, { name = "Head" })
-		weld(h, head)
-		local pick = Build.part(h.Parent, Vector3.new(0.3, 0.6, 0.3), h.CFrame * CFrame.new(0, 1.2, -1.4), C.Metal, { name = "Pick" })
-		weld(h, pick)
-		local tool = h.Parent :: Tool
+		local p1 = Build.part(tool, Vector3.new(0.3, 0.4, 2), h.CFrame * CFrame.new(0, 1.4, -0.5), head, { name = "Head", reflectance = 0.2 })
+		weld(h, p1)
+		local p2 = Build.part(tool, Vector3.new(0.3, 0.6, 0.3), h.CFrame * CFrame.new(0, 1.2, -1.4), head, { name = "Pick", reflectance = 0.2 })
+		weld(h, p2)
 		tool.GripPos = Vector3.new(0, -0.6, 0)
 	end)
+end
 
-	templates["Rope"] = makeTool("Rope", "Equip and click near a ROPE POST", function(h)
+local function buildTemplates()
+	axe("Ice Axe", C.WoodDark, C.Metal, "Equip and walk into BLUE ICE to climb")
+	axe("Golden Ice Axe", C.Gold, C.Gold, "LEGEND GEAR: climbs ice twice as fast")
+
+	templates["Rope"] = makeTool("Rope", "Equip and click near a ROPE POST", function(h, tool)
 		h.Color = C.Orange
 		h.Size = Vector3.new(1, 1, 1)
-		local coil = Build.part(h.Parent, Vector3.new(0.6, 1.8, 1.8), h.CFrame, C.Orange, { name = "Coil", shape = Enum.PartType.Cylinder })
+		local coil = Build.part(tool, Vector3.new(0.6, 1.8, 1.8), h.CFrame, C.Orange, { name = "Coil", shape = Enum.PartType.Cylinder })
 		weld(h, coil)
 	end)
 
-	templates["Ladder"] = makeTool("Ladder", "Equip and click near an orange LADDER MARKER", function(h)
+	templates["Ladder"] = makeTool("Ladder", "Equip and click near an orange LADDER MARKER", function(h, tool)
 		h.Color = C.Metal
 		h.Size = Vector3.new(0.3, 4, 0.3)
-		local rail = Build.part(h.Parent, Vector3.new(0.3, 4, 0.3), h.CFrame * CFrame.new(1.2, 0, 0), C.Metal, { name = "Rail" })
+		local rail = Build.part(tool, Vector3.new(0.3, 4, 0.3), h.CFrame * CFrame.new(1.2, 0, 0), C.Metal, { name = "Rail" })
 		weld(h, rail)
 		for i = -1, 1 do
-			local rung = Build.part(h.Parent, Vector3.new(1.2, 0.2, 0.2), h.CFrame * CFrame.new(0.6, i * 1.2, 0), C.Metal, { name = "Rung" })
+			local rung = Build.part(tool, Vector3.new(1.2, 0.2, 0.2), h.CFrame * CFrame.new(0.6, i * 1.2, 0), C.Metal, { name = "Rung" })
 			weld(h, rung)
 		end
-		local tool = h.Parent :: Tool
 		tool.GripPos = Vector3.new(-0.6, 0, 0)
+	end)
+
+	templates["Tent"] = makeTool("Tent", "Click to set up camp (works on ice walls and ladders too!)", function(h, tool)
+		h.Color = C.Orange
+		h.Size = Vector3.new(1.2, 2.4, 1.2)
+		local strap = Build.part(tool, Vector3.new(1.3, 0.3, 1.3), h.CFrame * CFrame.new(0, 0.6, 0), C.Black, { name = "Strap" })
+		weld(h, strap)
+		local strap2 = Build.part(tool, Vector3.new(1.3, 0.3, 1.3), h.CFrame * CFrame.new(0, -0.6, 0), C.Black, { name = "Strap" })
+		weld(h, strap2)
+	end)
+
+	templates["Thermos"] = makeTool("Thermos", "Click to drink hot cocoa (refills at camps and when you sleep)", function(h, tool)
+		h.Color = C.Red
+		h.Size = Vector3.new(0.7, 1.8, 0.7)
+		local cap = Build.part(tool, Vector3.new(0.75, 0.4, 0.75), h.CFrame * CFrame.new(0, 1.1, 0), C.Metal, { name = "Cap" })
+		weld(h, cap)
 	end)
 end
 
@@ -112,23 +117,29 @@ local function hasTool(player: Player, name: string): boolean
 	end
 	return check(player:FindFirstChild("Backpack")) or check(player.Character) or check(player:FindFirstChild("StarterGear"))
 end
+Tools.hasTool = hasTool
 
 -- Give a tool for keeps (StarterGear means it comes back after respawning).
-function Tools.give(player: Player, name: string): boolean
+function Tools.give(player: Player, name: string, silent: boolean?): boolean
 	local tpl = templates[name]
 	if not tpl then
 		return false
 	end
-	if hasTool(player, name) then
-		Net.notify(player, "toast", "You already have the " .. name, "One is plenty. Two would be greedy.")
+	-- StarterGear is the source of truth: Roblox copies it into the Backpack
+	-- on every respawn, so we only add to the Backpack the first time.
+	local gear = player:FindFirstChild("StarterGear")
+	if gear and gear:FindFirstChild(name) then
+		if not silent then
+			Net.notify(player, "toast", "You already have the " .. name, "One is plenty. Two would be greedy.")
+		end
 		return false
 	end
-	local gear = player:FindFirstChild("StarterGear")
 	if gear then
 		tpl:Clone().Parent = gear
 	end
 	local pack = player:FindFirstChild("Backpack")
-	if pack then
+	local inHand = (pack and pack:FindFirstChild(name)) or (player.Character and player.Character:FindFirstChild(name))
+	if pack and not inHand then
 		tpl:Clone().Parent = pack
 	end
 	return true
@@ -248,23 +259,27 @@ end
 local handlers: { [string]: (Player) -> () } = {
 	["Ladder"] = useLadder,
 	["Rope"] = useRope,
-	["Ice Axe"] = function() end,
 }
+
+function Tools.setHandler(name: string, fn: (Player) -> ())
+	handlers[name] = fn
+end
 
 local hooked: { [Tool]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function hookCharacter(player: Player, char: Model)
 	local function try(child: Instance)
-		if child:IsA("Tool") and handlers[child.Name] and not hooked[child] then
+		if child:IsA("Tool") and not hooked[child] then
 			hooked[child] = true
 			local cooldown = 0
 			child.Activated:Connect(function()
+				local fn = handlers[child.Name]
 				local now = os.clock()
-				if now < cooldown then
+				if not fn or now < cooldown then
 					return
 				end
-				cooldown = now + 0.5
-				handlers[child.Name](player)
+				cooldown = now + 0.6
+				fn(player)
 			end)
 		end
 	end
@@ -276,21 +291,19 @@ end
 
 function Tools.init()
 	buildTemplates()
-	Players.PlayerAdded:Connect(function(player)
-		player.CharacterAdded:Connect(function(char)
-			hookCharacter(player, char)
-		end)
-	end)
-	for _, p in Players:GetPlayers() do
-		if p.Character then
-			hookCharacter(p, p.Character)
-		end
+	local function onPlayer(p: Player)
 		p.CharacterAdded:Connect(function(char)
 			hookCharacter(p, char)
 		end)
+		if p.Character then
+			hookCharacter(p, p.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		onPlayer(p)
 	end
 
-	-- fold up expired gear
 	task.spawn(function()
 		while true do
 			task.wait(2)

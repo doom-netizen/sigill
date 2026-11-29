@@ -2,30 +2,39 @@
 --
 -- On every terrace the trail goes up at B(k). If you keep walking PAST the
 -- ladder / ice wall / ramp and round the next corner, you reach a dead end
--- full of weird stuff. Two more secrets hide in the forest at base camp.
+-- full of weird stuff. More hide in the valley forest near base camp.
+-- Fuji and K2's dead ends are where the EERIE stuff lives.
 --
 -- Every secret has a big "Inspect" prompt and a popup that explains exactly
--- what you found, so anyone gets the joke.
+-- what you found, so anyone gets it.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Mountains = require(Shared:WaitForChild("Mountains"))
 local Build = require(script.Parent.Build)
 local Layout = require(script.Parent.Layout)
 local Mountain = require(script.Parent.Mountain)
 local Progress = require(script.Parent.Progress)
 local Net = require(script.Parent.Net)
+local Legends = require(script.Parent.Legends)
 
 local C = Build.Colors
 local EasterEggs = {}
 
 local world: Instance
+local jizo, lanterns, oldPolaroid, abandonedCamp, radio, wrongShadow, mirrorIce
+local EV = Mountains.Everest
+local FUJI = Mountains.Fuji
+local K2 = Mountains.K2
 
 -- A spot in terrace k's secret zone: dt past the ascent, `fromWall` studs
 -- out from the cliff. Returns position, outward normal, path direction.
-local function spot(k: number, dt: number, fromWall: number): (Vector3, Vector3, Vector3)
-	return Layout.point(k, Layout.B(k) + dt, Layout.inner(k) + fromWall)
+local function spot(k: number, dt: number, fromWall: number, m: Mountains.Spec?): (Vector3, Vector3, Vector3)
+	local spec = m or EV
+	return Layout.point(spec, k, Layout.B(k) + dt, Layout.inner(spec, k) + fromWall)
 end
 
 local function secretPrompt(part: Instance, id: string, name: string, distance: number?)
@@ -133,8 +142,8 @@ end
 local function footprints()
 	local m = Build.model(world, "Clue_Footprints")
 	local p, n, tan = spot(2, 0.17, 0)
-	local y = Config.H(2)
-	local top = Config.H(3)
+	local y = EV.H(2)
+	local top = EV.H(3)
 	-- prints walking towards the cliff...
 	for i = 0, 4 do
 		local side = if i % 2 == 0 then 0.8 else -0.8
@@ -190,18 +199,25 @@ local function snowman()
 end
 
 ---------------------------------------------------------------------------
--- Terrace 4: the ALIEN frozen in the mountain wall (+ its crashed saucer)
+-- Terrace 4: an alien, frozen inside the mountain wall. That's it. No ship,
+-- no note, no explanation. It's just in there.
 ---------------------------------------------------------------------------
 local function alien()
 	local m = Build.model(world, "Secret_Alien")
-	local p, n, tan = spot(4, 0.1, 0)
-	-- block of ice half sunk into the cliff
+	local p, n = spot(4, 0.1, 0)
+	-- a block of old blue ice half sunk into the cliff
 	local iceCenter = p + n * 1.5 + Vector3.new(0, 5.5, 0)
 	local iceSize = if math.abs(n.X) > 0.5 then Vector3.new(5, 11, 9) else Vector3.new(9, 11, 5)
-	local ice = Build.part(m, iceSize, CFrame.new(iceCenter), C.Ice, { name = "AlienIce", transparency = 0.45, reflectance = 0.2, studSides = true })
+	local ice = Build.part(m, iceSize, CFrame.new(iceCenter), C.Ice, { name = "AlienIce", transparency = 0.4, reflectance = 0.2, studSides = true })
+	-- cracks and bubbles in the ice
+	local rng = Random.new(4)
+	for _ = 1, 10 do
+		local o = Vector3.new(rng:NextNumber(-3, 3), rng:NextNumber(-4.5, 4.5), rng:NextNumber(-3, 3))
+		Build.part(m, Vector3.new(0.3, 0.3, 0.3), CFrame.new(iceCenter + o), C.White, { name = "Bubble", collide = false, transparency = 0.3, smooth = true, shape = Enum.PartType.Ball })
+	end
 
 	local feet = p + n * 1.6 + Vector3.new(0, 1.5, 0)
-	local fig, parts = Build.figure(m, "Alien", feet, n, {
+	local _, parts = Build.figure(m, "Alien", feet, n, {
 		head = C.Alien,
 		torso = C.Alien,
 		arms = C.Alien,
@@ -209,36 +225,21 @@ local function alien()
 		face = false,
 		scale = 0.95,
 	})
-	fig.Parent = m
-	-- one hand waving (stuck that way since 1953)
-	parts.RightArm.CFrame = parts.RightArm.CFrame * CFrame.new(0, 0.9, 0) * CFrame.Angles(0, 0, math.rad(150)) * CFrame.new(0, -0.9, 0)
-	-- big alien head with huge black eyes and antennae
+	-- arms spread, frozen mid-reach
+	for _, side in { -1, 1 } do
+		local arm = if side < 0 then parts.LeftArm else parts.RightArm
+		arm.CFrame = arm.CFrame * CFrame.new(0, 0.9, 0) * CFrame.Angles(0, 0, math.rad(side * 70)) * CFrame.new(0, -0.9, 0)
+	end
+	-- big head, huge black eyes, little antennae
 	local head = parts.Head
 	head.Size = Vector3.new(2.2, 2, 1.8)
 	head.CFrame = head.CFrame * CFrame.new(0, 0.5, 0)
-	local eyes = {}
 	for _, x in { -0.5, 0.5 } do
-		local e = Build.part(m, Vector3.new(0.7, 0.9, 0.2), head.CFrame * CFrame.new(x, 0.1, -0.9), C.Black, { name = "Eye" })
-		table.insert(eyes, e)
+		Build.part(m, Vector3.new(0.7, 0.9, 0.2), head.CFrame * CFrame.new(x, 0.1, -0.9), C.Black, { name = "Eye" })
 		Build.part(m, Vector3.new(0.15, 1.4, 0.15), head.CFrame * CFrame.new(x * 1.2, 1.5, 0), C.Alien, { name = "Antenna" })
-		Build.part(m, Vector3.new(0.45, 0.45, 0.45), head.CFrame * CFrame.new(x * 1.2, 2.3, 0), C.Gold, { name = "AntennaTip", neon = true, shape = Enum.PartType.Ball })
+		Build.part(m, Vector3.new(0.4, 0.4, 0.4), head.CFrame * CFrame.new(x * 1.2, 2.3, 0), C.Alien, { name = "AntennaTip", shape = Enum.PartType.Ball })
 	end
-	CollectionService:AddTag(eyes[2], "AlienWink")
-	-- note
-	Build.sign(m, p + n * 6 - tan * 6, -tan, "DO NOT THAW\n(He's fine. Probably.)", 6, 2.6)
-	secretPrompt(ice, "Alien", "Frozen Alien", 12)
-
-	-- crashed flying saucer half buried in the snow nearby
-	local u, un = spot(4, 0.18, Layout.width(4) - 9)
-	local ufoCf = CFrame.new(u + Vector3.new(0, 1, 0)) * CFrame.Angles(math.rad(18), math.rad(30), math.rad(8))
-	local disc = Build.part(m, Vector3.new(1.6, 12, 12), ufoCf * CFrame.Angles(0, 0, math.rad(90)), C.Metal, { name = "Saucer", shape = Enum.PartType.Cylinder, reflectance = 0.3 })
-	Build.part(m, Vector3.new(5, 5, 5), ufoCf * CFrame.new(0, 1.4, 0), C.Ice, { name = "Dome", shape = Enum.PartType.Ball, transparency = 0.4 })
-	for i = 0, 7 do
-		local a = i / 8 * math.pi * 2
-		Build.part(m, Vector3.new(0.6, 0.6, 0.6), ufoCf * CFrame.new(math.cos(a) * 5.4, 0, math.sin(a) * 5.4), if i % 2 == 0 then C.Red else C.Gold, { name = "Light", neon = true, collide = false })
-	end
-	local _ = un
-	secretPrompt(disc, "Alien", "Crashed Saucer", 12)
+	secretPrompt(ice, "Alien", "Something in the Ice", 12)
 end
 
 ---------------------------------------------------------------------------
@@ -270,7 +271,7 @@ end
 local function fur()
 	local m = Build.model(world, "Clue_Fur")
 	local p = spot(5, 0.17, 4)
-	local rock = Build.onGround(m, Vector3.new(4, 3, 4), p, Mountain.rockColor(5), { studSides = true, name = "Rock" })
+	local rock = Build.onGround(m, Vector3.new(4, 3, 4), p, EV.rock(5), { studSides = true, name = "Rock" })
 	local rng = Random.new(42)
 	for _ = 1, 9 do
 		local o = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0, 0.8), rng:NextNumber(-1, 1))
@@ -330,8 +331,8 @@ local function yetiCave()
 	local m = Build.model(world, "Secret_YetiCave")
 	local k = 7
 	local p, n, tan = spot(k, 0.16, 0)
-	local y = Config.H(k)
-	local col = Mountain.rockColor(k)
+	local y = EV.H(k)
+	local col = EV.rock(k)
 	local D, W, H = 10, 14, 10 -- depth (out from wall), width, height
 	local function at(out: number, side: number, up: number): Vector3
 		return Vector3.new(p.X, y, p.Z) + n * out + tan * side + Vector3.new(0, up, 0)
@@ -422,7 +423,7 @@ end
 local function wifi()
 	local m = Build.model(world, "Secret_WiFi")
 	local p, n, tan = spot(8, 0.15, 3)
-	local rock = Build.onGround(m, Vector3.new(3, 2, 3), p, Mountain.rockColor(8), { studSides = true, name = "Rock" })
+	local rock = Build.onGround(m, Vector3.new(3, 2, 3), p, EV.rock(8), { studSides = true, name = "Rock" })
 	local cf = CFrame.lookAt(p + Vector3.new(0, 2.4, 0), p + Vector3.new(0, 2.4, 0) - tan)
 	local router = Build.part(m, Vector3.new(2, 0.8, 1.4), cf, C.Black, { name = "Router" })
 	for _, x in { -0.7, 0.7 } do
@@ -480,7 +481,11 @@ local function lakeBrr()
 	-- the sign is the thing you inspect
 	local signPos = Vector3.new(lo.X - 4, 0, center.Z)
 	local sign = Build.sign(m, signPos, Vector3.new(-1, 0, 0), "LAKE BRR\nDo not tap on the glass.\nDo not feed the shadow.", 9, 4)
-	secretPrompt(sign:FindFirstChild("Board") :: BasePart, "IceWorm", "Lake Brr", 12)
+	local lakePrompt = Build.prompt(sign:FindFirstChild("Board") :: BasePart, "Inspect", "Lake Brr", 12)
+	lakePrompt.Triggered:Connect(function(player)
+		Progress.findSecret(player, "IceWorm")
+		Legends.document(player, "Worm", "a long-exposure shot of the ice")
+	end)
 	-- a hole in the ice with a fishing rod... and a very bent rod
 	local hole = center + Vector3.new(size.X / 2 - 8, 0, 0)
 	Build.part(m, Vector3.new(0.2, 6, 0.2), CFrame.new(hole + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, math.rad(40)), C.WoodDark, { name = "FishingRod", collide = false })
@@ -523,6 +528,162 @@ local function lostSocks()
 	local _ = pile
 end
 
+---------------------------------------------------------------------------
+-- FUJI: the statue that always faces you
+---------------------------------------------------------------------------
+function jizo()
+	local m = Build.model(world, "Secret_Jizo")
+	local p, n = spot(1, 0.15, 6, FUJI)
+	local stone = Color3.fromRGB(140, 138, 132)
+	local cf = CFrame.lookAt(p, p - n) -- starts facing the cliff
+	Build.part(m, Vector3.new(2.4, 0.8, 2.4), cf * CFrame.new(0, 0.4, 0), C.RockDark, { name = "Base" })
+	local body = Build.part(m, Vector3.new(1.6, 2.2, 1.2), cf * CFrame.new(0, 1.9, 0), stone, { name = "Body" })
+	Build.part(m, Vector3.new(1.4, 1.4, 1.4), cf * CFrame.new(0, 3.7, 0), stone, { name = "Head", shape = Enum.PartType.Ball })
+	Build.part(m, Vector3.new(1.5, 0.9, 0.2), cf * CFrame.new(0, 2.5, -0.65), C.Red, { name = "Bib" })
+	for _, x in { -0.3, 0.3 } do
+		Build.part(m, Vector3.new(0.25, 0.08, 0.1), cf * CFrame.new(x, 3.8, -0.7), C.Black, { name = "ClosedEye", collide = false })
+	end
+	m.PrimaryPart = body
+	CollectionService:AddTag(m, "WatchingStatue")
+	-- offerings
+	Build.onGround(m, Vector3.new(0.5, 0.5, 0.5), p - n * 2 + Vector3.new(0.8, 0, 0), C.Orange, { name = "Offering" })
+	Build.onGround(m, Vector3.new(0.4, 0.6, 0.4), p - n * 2 - Vector3.new(0.8, 0, 0), C.White, { name = "Candle" })
+	secretPrompt(body, "Jizo", "Little Stone Statue")
+end
+
+---------------------------------------------------------------------------
+-- FUJI: lanterns that lead into solid rock
+---------------------------------------------------------------------------
+function lanterns()
+	local m = Build.model(world, "Secret_Lanterns")
+	for i = 0, 8 do
+		local dt = 0.05 + i * 0.016
+		local fromWall = 18 - i * 2
+		local p = spot(3, dt, math.max(1.5, fromWall), FUJI)
+		Build.onGround(m, Vector3.new(0.3, 2.4, 0.3), p, C.WoodDark, { name = "LanternPost" })
+		local lamp = Build.part(m, Vector3.new(0.9, 1.2, 0.9), CFrame.new(p + Vector3.new(0, 3, 0)), if i % 2 == 0 then C.White else C.Red, {
+			name = "PaperLantern",
+			neon = true,
+			collide = false,
+			transparency = 0.15,
+		})
+		Build.light(lamp, Color3.fromRGB(255, 190, 120), 10, 0.9)
+	end
+	local end_, n = spot(3, 0.05 + 8 * 0.016, 0, FUJI)
+	local crack = Build.part(m, Vector3.new(0.4, 7, 1.4), CFrame.lookAt(end_ + Vector3.new(0, 3.5, 0), end_ + Vector3.new(0, 3.5, 0) + n), C.Black, { name = "Crack" })
+	if math.abs(n.Z) > 0.5 then
+		crack.Size = Vector3.new(1.4, 7, 0.4)
+		crack.CFrame = CFrame.new(end_ + Vector3.new(0, 3.5, 0))
+	else
+		crack.Size = Vector3.new(0.4, 7, 1.4)
+		crack.CFrame = CFrame.new(end_ + Vector3.new(0, 3.5, 0))
+	end
+	secretPrompt(crack, "Lanterns", "Where the Lanterns Lead", 10)
+end
+
+---------------------------------------------------------------------------
+-- an old photograph left under a rock: documents a legend
+---------------------------------------------------------------------------
+function oldPolaroid(mt: Mountains.Spec, k: number, legendId: string, source: string)
+	local m = Build.model(world, "Polaroid_" .. legendId)
+	local p = spot(k, 0.17, 5, mt)
+	Build.onGround(m, Vector3.new(3, 1.6, 3), p, mt.rock(k), { name = "Rock", studSides = true })
+	local photo = Build.part(m, Vector3.new(1.2, 0.08, 1.4), CFrame.new(p + Vector3.new(0, 1.66, 0)) * CFrame.Angles(0, 0.4, 0), C.White, { name = "Polaroid" })
+	Build.part(m, Vector3.new(1, 0.09, 1), CFrame.new(p + Vector3.new(0, 1.67, 0.08)) * CFrame.Angles(0, 0.4, 0), Color3.fromRGB(40, 38, 36), { name = "Image", collide = false })
+	local pp = Build.prompt(photo, "Pick up", "An Old Photograph", 9)
+	pp.Triggered:Connect(function(player)
+		Legends.document(player, legendId, source)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- K2: the abandoned camp
+---------------------------------------------------------------------------
+function abandonedCamp()
+	local m = Build.model(world, "Secret_AbandonedCamp")
+	local p, n, tan = spot(3, 0.13, 8, K2)
+	local cf = CFrame.lookAt(p, p + tan)
+	local tent = Build.tent(m, cf, Color3.fromRGB(200, 170, 60))
+	tent.Parent = m
+	-- the long slash, from the inside
+	Build.part(m, Vector3.new(0.15, 3, 0.2), cf * CFrame.new(1.6, 2, 0) * CFrame.Angles(0, 0, math.rad(35)), C.Black, { name = "Slash", collide = false })
+	Build.part(m, Vector3.new(0.15, 3, 0.2), cf * CFrame.new(-1.6, 1.8, 0.5) * CFrame.Angles(0, 0, math.rad(-30)), C.Black, { name = "Slash", collide = false })
+	-- boots left behind
+	for _, x in { -0.5, 0.5 } do
+		Build.onGround(m, Vector3.new(0.6, 0.8, 1.2), p - tan * 4 + n * x, C.WoodDark, { name = "Boot" })
+	end
+	Build.onGround(m, Vector3.new(3, 0.3, 1.6), p + n * 3, C.Navy, { name = "SleepingBag" })
+	local book = Build.onGround(m, Vector3.new(1, 0.2, 1.3), p - tan * 3 + n * 2, C.Red, { name = "Notebook" })
+	-- bare footprints walking to the edge... and stopping
+	local outer = Layout.outer(K2, 3)
+	local r = Layout.inner(K2, 3) + 8
+	local i = 0
+	while r < outer - 1 do
+		local fp = Layout.point(K2, 3, Layout.B(3) + 0.13 + 0.004, r)
+		local side = if i % 2 == 0 then 0.6 else -0.6
+		Build.part(m, Vector3.new(1, 0.12, 1.8), CFrame.new(fp + tan * side + Vector3.new(0, 0.06, 0)), C.SnowShade:Lerp(C.Rock, 0.4), { name = "Footprint", collide = false })
+		r += 2.2
+		i += 1
+	end
+	secretPrompt(book, "AbandonedCamp", "Abandoned Camp")
+end
+
+---------------------------------------------------------------------------
+-- K2: the numbers station
+---------------------------------------------------------------------------
+function radio()
+	local m = Build.model(world, "Secret_Radio")
+	local p, n = spot(7, 0.15, 4, K2)
+	Build.onGround(m, Vector3.new(3, 2, 2.4), p, C.Wood, { name = "Crate" })
+	local cf = CFrame.lookAt(p + Vector3.new(0, 2.9, 0), p + Vector3.new(0, 2.9, 0) + n)
+	local set = Build.part(m, Vector3.new(2.4, 1.6, 1.2), cf, Color3.fromRGB(70, 60, 50), { name = "Radio" })
+	local dial = Build.part(m, Vector3.new(1, 0.5, 0.1), cf * CFrame.new(-0.4, 0.2, -0.62), C.Orange, { name = "Dial", neon = true, collide = false })
+	CollectionService:AddTag(dial, "BlinkLED")
+	Build.part(m, Vector3.new(0.1, 2.4, 0.1), cf * CFrame.new(0.9, 1.9, 0) * CFrame.Angles(0, 0, 0.3), C.Metal, { name = "Antenna" })
+	local pp = Build.prompt(set, "Turn On", "Old Radio", 10)
+	pp.Triggered:Connect(function(player)
+		Net.Subtitle:FireClient(player, '[radio]: "...seven... three... nine... it is under the ice..."', 5)
+		task.delay(1.5, function()
+			Progress.findSecret(player, "Radio")
+		end)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- K2: a shadow with nobody casting it
+---------------------------------------------------------------------------
+function wrongShadow()
+	local m = Build.model(world, "Secret_Shadow")
+	local p, n, tan = spot(11, 0.15, 9, K2)
+	local cf = CFrame.lookAt(p, p + tan)
+	local col = Color3.fromRGB(45, 50, 65)
+	local function flat(size: Vector3, z: number, x: number?)
+		return Build.part(m, size, cf * CFrame.new(x or 0, 0.04, z), col, { name = "Shadow", collide = false, transparency = 0.35, smooth = true, shadow = false })
+	end
+	flat(Vector3.new(0.5, 0.05, 6), -3, -0.35)
+	flat(Vector3.new(0.5, 0.05, 6), -3, 0.35)
+	local body = flat(Vector3.new(1.5, 0.05, 4.5), -8.2)
+	flat(Vector3.new(0.4, 0.05, 6), -8, -1.1)
+	flat(Vector3.new(0.4, 0.05, 6), -8, 1.1)
+	flat(Vector3.new(1, 0.05, 1.3), -11.2)
+	local _ = n
+	secretPrompt(body, "Shadow", "A Shadow", 14)
+end
+
+---------------------------------------------------------------------------
+-- K2: the mirror ice
+---------------------------------------------------------------------------
+function mirrorIce()
+	local m = Build.model(world, "Secret_MirrorIce")
+	local p, n = spot(14, 0.15, 0, K2)
+	local center = p + n * 0.3 + Vector3.new(0, 4, 0)
+	local size = if math.abs(n.X) > 0.5 then Vector3.new(0.6, 7, 5) else Vector3.new(5, 7, 0.6)
+	local mirror = Build.part(m, size, CFrame.new(center), Color3.fromRGB(200, 225, 240), { name = "MirrorIce", reflectance = 1, smooth = true })
+	local frameSize = if math.abs(n.X) > 0.5 then Vector3.new(0.4, 7.8, 5.8) else Vector3.new(5.8, 7.8, 0.4)
+	Build.part(m, frameSize, CFrame.new(center - n * 0.2), C.IceDeep, { name = "Frame" })
+	secretPrompt(mirror, "MirrorIce", "Mirror Ice", 10)
+end
+
 function EasterEggs.build(parent: Instance)
 	world = Build.folder(parent, "Secrets")
 	penguin()
@@ -541,21 +702,14 @@ function EasterEggs.build(parent: Instance)
 	lakeBrr()
 	lostSocks()
 
-	-- the alien winks every so often
-	task.spawn(function()
-		local eyes = CollectionService:GetTagged("AlienWink")
-		while true do
-			task.wait(math.random(5, 11))
-			for _, e in eyes do
-				local b = e :: BasePart
-				local size = b.Size
-				b.Size = Vector3.new(size.X, 0.12, size.Z)
-				task.delay(0.25, function()
-					b.Size = size
-				end)
-			end
-		end
-	end)
+	jizo()
+	lanterns()
+	oldPolaroid(FUJI, 4, "Stag", "a faded photo under a rock on Fuji")
+	abandonedCamp()
+	radio()
+	wrongShadow()
+	oldPolaroid(K2, 9, "PaleClimber", "a photo dated 1924, frozen to a rock")
+	mirrorIce()
 end
 
 return EasterEggs

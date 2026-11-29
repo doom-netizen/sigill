@@ -243,11 +243,12 @@ function Build.pine(parent: Instance?, base: Vector3, size: number, rng: Random)
 end
 
 -- A two-wedge A-frame tent. `cf` is the bottom-center, facing the door.
-function Build.tent(parent: Instance?, cf: CFrame, color: Color3)
+function Build.tent(parent: Instance?, cf: CFrame, color: Color3, scale: number?): Model
+	local s = scale or 1
 	local m = Build.model(parent, "Tent")
-	Build.part(m, Vector3.new(6, 4, 3), cf * CFrame.new(-1.5, 2, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart" })
-	Build.part(m, Vector3.new(6, 4, 3), cf * CFrame.new(1.5, 2, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart" })
-	Build.part(m, Vector3.new(1.4, 2.4, 0.2), cf * CFrame.new(0, 1.2, -3.05), Build.Colors.Black, { collide = false, smooth = true })
+	Build.part(m, Vector3.new(6, 4, 3) * s, cf * CFrame.new(-1.5 * s, 2 * s, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart", name = "TentLeft" })
+	Build.part(m, Vector3.new(6, 4, 3) * s, cf * CFrame.new(1.5 * s, 2 * s, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart", name = "TentRight" })
+	Build.part(m, Vector3.new(1.4, 2.4, 0.2) * s, cf * CFrame.new(0, 1.2 * s, -3.05 * s), Build.Colors.Black, { collide = false, smooth = true, name = "Door" })
 	return m
 end
 
