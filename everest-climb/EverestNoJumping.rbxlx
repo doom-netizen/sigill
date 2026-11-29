@@ -1,0 +1,4363 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[-- Config: every tunable number and every joke lives here.
+-- Shared by server and client (ReplicatedStorage.Shared.Config).
+
+local Config = {}
+
+---------------------------------------------------------------------------
+-- MOUNTAIN SHAPE
+-- The mountain is a stepped pyramid of studded blocks. Block k is a square
+-- of half-size R[k]. The ring left on top of block k (between R[k+1] and
+-- R[k]) is "terrace k": the walkable trail. Cliffs between terraces can only
+-- be crossed with tools (or the occasional ramp). Jumping is disabled.
+---------------------------------------------------------------------------
+Config.SLAB = 8 -- thickness of the walkable snow layer on every terrace
+Config.R = { [0] = 250, [1] = 214, [2] = 180, [3] = 148, [4] = 118, [5] = 90, [6] = 66, [7] = 46, [8] = 30, [9] = 16 }
+Config.LAST_TERRACE = 8 -- terraces 0..8, block 9 is the summit
+Config.SUMMIT_BLOCK = 9
+Config.GROUND_HALF = 700
+
+function Config.H(k: number): number
+	if k < 0 then
+		return 0
+	end
+	return 30 + 32 * k
+end
+
+Config.SUMMIT_Y = Config.H(Config.SUMMIT_BLOCK)
+
+-- Real-world altitude shown on the HUD (base camp -> summit).
+Config.BASE_ALT = 5364
+Config.SUMMIT_ALT = 8849
+
+function Config.altitude(y: number): number
+	local f = math.clamp(y / Config.SUMMIT_Y, 0, 1)
+	return math.floor(Config.BASE_ALT + f * (Config.SUMMIT_ALT - Config.BASE_ALT))
+end
+
+-- Which terrace a height belongs to (-1 = base camp ground, 9 = summit).
+function Config.terraceAt(y: number): number
+	local best = -1
+	for k = 0, Config.SUMMIT_BLOCK do
+		if y >= Config.H(k) - 3 then
+			best = k
+		end
+	end
+	return best
+end
+
+Config.ZONE_NAMES = {
+	[-1] = "Base Camp",
+	[0] = "Khumbu Icefall",
+	[1] = "Camp 1",
+	[2] = "Western Cwm",
+	[3] = "Camp 2",
+	[4] = "Lhotse Face",
+	[5] = "Yellow Band (Camp 3)",
+	[6] = "South Col (Camp 4)",
+	[7] = "The Balcony",
+	[8] = "The Step",
+	[9] = "THE SUMMIT",
+}
+
+-- How you get from terrace k up to terrace k+1 (k = -1 is the ground).
+--   ramp   : walk up a snowy ramp
+--   truss  : a fixed ladder that is always there
+--   ladder : an orange ladder marker; equip the Ladder tool and click near it
+--   ice    : a blue ice wall; equip the Ice Axe and walk into it
+Config.ASCENT = {
+	[-1] = "ramp",
+	[0] = "truss",
+	[1] = "ladder",
+	[2] = "ramp",
+	[3] = "ice",
+	[4] = "ice",
+	[5] = "ladder",
+	[6] = "ramp",
+	[7] = "ice",
+	[8] = "truss",
+}
+
+-- Crevasses cut across the trail halfway around each terrace.
+--   bridge : lay the Ladder across it (Khumbu-style)
+--   rope   : equip the Rope, click a rope post, then cross hand-over-hand
+Config.CREVASSE = {
+	[0] = "bridge",
+	[1] = "rope",
+	[2] = "bridge",
+	[4] = "rope",
+	[5] = "bridge",
+	[6] = "rope",
+	[8] = "rope",
+}
+Config.CREVASSE_WIDTH = 14
+
+-- Camps have a fire (warmth), hot cocoa and Dave the Sherpa.
+Config.CAMPS = {
+	[1] = "Camp 1",
+	[3] = "Camp 2",
+	[5] = "Camp 3",
+	[6] = "Camp 4",
+	[8] = "Last Snack Stop",
+}
+
+-- Tool pickups. Ground pickup is at base camp.
+Config.PICKUPS = {
+	[-1] = "Ladder",
+	[1] = "Rope",
+	[3] = "Ice Axe",
+}
+
+Config.WALK_SPEED = 18
+Config.TOOL_RANGE = 16 -- how close you must be to a marker/post to use a tool on it
+Config.DEPLOY_SECONDS = 150 -- ladders and ropes stay up this long
+
+---------------------------------------------------------------------------
+-- COLD
+---------------------------------------------------------------------------
+function Config.tempAt(y: number): number
+	return -4 - 34 * math.clamp(y / Config.SUMMIT_Y, 0, 1)
+end
+Config.COLD_RATE = 0.0175 -- warmth lost per second per degree below zero
+Config.HEAT_RATE = 14 -- warmth regained per second by a fire
+
+---------------------------------------------------------------------------
+-- WEATHER
+---------------------------------------------------------------------------
+Config.WEATHER = {
+	Clear = {
+		weight = 4, min = 70, max = 120, temp = 0, snow = 0, wind = 0,
+		density = 0.526, haze = 0, cover = 0.711, brightness = 3.2,
+		color = Color3.fromRGB(199, 212, 228),
+		forecast = "Clear skies! Enjoy it. It won't last.",
+	},
+	Snow = {
+		weight = 4, min = 50, max = 90, temp = -5, snow = 70, wind = 6,
+		density = 0.6, haze = 1, cover = 0.85, brightness = 2.4,
+		color = Color3.fromRGB(205, 214, 228),
+		forecast = "Light snow. Every flake is a tiny 1x1 plate. Retro!",
+	},
+	Blizzard = {
+		weight = 2, min = 35, max = 60, temp = -15, snow = 230, wind = 34,
+		density = 0.76, haze = 3, cover = 0.95, brightness = 1.6,
+		color = Color3.fromRGB(214, 222, 234),
+		forecast = "BLIZZARD! Walking into the wind is slow. Find a fire!",
+	},
+	Whiteout = {
+		weight = 1, min = 20, max = 35, temp = -20, snow = 300, wind = 45,
+		density = 0.88, haze = 6, cover = 1, brightness = 1.2,
+		color = Color3.fromRGB(235, 238, 243),
+		forecast = "WHITEOUT. You can't see. Neither can the Yeti. Probably.",
+	},
+	Fog = {
+		weight = 2, min = 40, max = 70, temp = -8, snow = 12, wind = 2,
+		density = 0.8, haze = 2, cover = 0.9, brightness = 2,
+		color = Color3.fromRGB(180, 190, 205),
+		forecast = "Freezing fog rolls in. Something is watching. (It's fine.)",
+	},
+}
+Config.WEATHER_ORDER = { "Clear", "Snow", "Blizzard", "Whiteout", "Fog" }
+
+---------------------------------------------------------------------------
+-- SECRETS (Easter eggs). They are all OFF the main trail: the trick is to
+-- keep walking PAST the ladder / ice wall / ramp instead of going up it, or
+-- to wander away from the path at base camp.
+---------------------------------------------------------------------------
+Config.SECRETS = {
+	{ id = "Penguin", name = "Lost Penguin", title = "SECRET: The Lost Penguin",
+		text = "A penguin. On Everest. It stares at you and says: \"Don't. I KNOW I'm on the wrong pole.\"" },
+	{ id = "DevDoor", name = "Staff Only Door", title = "SECRET: Staff Only",
+		text = "You open the door. Inside: a desk, a cold pizza and a sticky note that says \"TODO: finish mountain\". You close the door and pretend you saw nothing." },
+	{ id = "Snowman", name = "Chillin' Snowman", title = "SECRET: The Chillin' Snowman",
+		text = "A snowman in sunglasses, relaxing in a beach chair under an umbrella. He's living his best life. Chillin'. Literally." },
+	{ id = "Alien", name = "Frozen Alien", title = "SECRET: ALIEN IN THE ICE!",
+		text = "A little green ALIEN frozen solid in the mountain wall! The note says: \"Landed for one selfie. Got stuck. DO NOT THAW.\" ...Did it just wink at you?" },
+	{ id = "Pizza", name = "Pizza Guy", title = "SECRET: Pizza Delivery",
+		text = "A frozen pizza delivery guy. \"Large pepperoni for... 'The Summit'? I've been looking for six years. Is anyone going to tip me?\"" },
+	{ id = "Toilet", name = "Golden Toilet", title = "SECRET: World's Highest Toilet",
+		text = "A solid gold toilet at 8,000 meters. You flush it. You hear it go ALL the way down to base camp. Somebody down there just screamed." },
+	{ id = "Vending", name = "Altitude Vending Machine", title = "SECRET: Altitude Vending",
+		text = "AIR: $99.99 (SOLD OUT). SNACKS: $2.00 (frozen into one giant snack). You press every button anyway." },
+	{ id = "WiFi", name = "Mountain Wi-Fi", title = "SECRET: FIVE BARS!",
+		text = "A Wi-Fi router duct-taped to a rock. Full signal! 1 new message from Mom: \"are u wearing a jacket\"" },
+	{ id = "IceWorm", name = "Lake Brr", title = "MYSTERY: The Thing Under Lake Brr",
+		text = "Something long and dark swims under the ice. Scientists say it's \"just a shadow\". Shadows don't have that many teeth. UNSOLVED." },
+	{ id = "Socks", name = "Lost Sock Dimension", title = "SECRET: The Lost Sock Dimension",
+		text = "So THIS is where every sock your dryer ever ate ends up. You spot one of yours. You leave it. It has a new life now." },
+	{ id = "YetiCave", name = "The Yeti's Cave", title = "CRYPTID FOUND: THE YETI",
+		text = "THE YETI: \"Okay. You found me. Please don't tell the internet.\" He's watching TV... and the TV is showing YOU. Right now. Mystery solved?? (It is not.)" },
+}
+
+-- The Yeti mystery: find all 4 clues to unseal the cave at The Balcony.
+Config.YETI_CLUES = {
+	{ id = "Photo", title = "YETI CLUE 1/4: Blurry Photo",
+		text = "A blurry photo of... something big and white. Could be a Yeti. Could be a guy in a coat. Could be a thumb." },
+	{ id = "Footprints", title = "YETI CLUE 2/4: Giant Footprints",
+		text = "Huge footprints in the snow... and they go STRAIGHT UP THE CLIFF. That is not how feet work." },
+	{ id = "Fur", title = "YETI CLUE 3/4: Tuft of Fur",
+		text = "A tuft of white fur caught on a rock. It smells like wet dog and... mint toothpaste?" },
+	{ id = "Journal", title = "YETI CLUE 4/4: Expedition Journal",
+		text = "Journal, 1987. Last entry: \"He knows my name. He borrowed my TV remote. His cave is at The Balcony, past the ice.\"" },
+}
+
+---------------------------------------------------------------------------
+-- JOKES
+---------------------------------------------------------------------------
+Config.CREVASSE_MESSAGES = {
+	"You fell into a crevasse. A penguin saw. He's telling everyone.",
+	"Crevasse: 1. You: 0.",
+	"Gravity still works up here. Who knew?",
+	"A very tired helicopter carried you back to your checkpoint.",
+	"That crevasse was 3,000 meters deep. You're fine. Somehow.",
+}
+
+Config.FREEZE_MESSAGES = {
+	"You turned into a popsicle. Flavor: Blue Raspberry.",
+	"FROZEN SOLID. Your toes have filed a formal complaint.",
+	"You froze. A passing yak licked you. Twice.",
+	"Ice ice baby. (You are the ice. And the baby.)",
+}
+
+Config.COLD_QUIPS = {
+	"Your nose is no longer on speaking terms with you.",
+	"Find a campfire! Your fingers are turning into fish sticks.",
+	"Brr. Your teeth are chattering in Morse code. It says 'HELP'.",
+	"Hot cocoa would be really nice right about now. Hint hint.",
+}
+
+Config.ALTITUDE_QUIPS = {
+	{ alt = 6000, text = "6,000 m! Your snacks have frozen. RIP snacks." },
+	{ alt = 6500, text = "6,500 m! Your phone says 'No Service'. Your legs say 'No Thanks'." },
+	{ alt = 7000, text = "7,000 m! Planes fly around this high. Wave at them!" },
+	{ alt = 7500, text = "7,500 m! The air is so thin you can hear it giggling." },
+	{ alt = 8000, text = "8,000 m! The Death Zone. Mostly it's just the Mildly Inconvenient Zone." },
+	{ alt = 8500, text = "8,500 m! You can SEE the top! Don't look down. OK, look down a little." },
+}
+
+Config.DAVE_LINES = {
+	"I've climbed this mountain 47 times. Mostly by accident.",
+	"Pro tip: don't lick the ice axe. Trust me.",
+	"The Yeti? Doesn't exist. (He still owes me 20 bucks.)",
+	"Jumping? Up here? In THIS economy?",
+	"Cold? Stand by the fire. Or drink cocoa. Or both. I'm not your mom.",
+	"Some say if you go PAST the ladders instead of up them, you find weird stuff.",
+	"I heard something green is frozen in the wall up at Lhotse Face. Something... with antennae.",
+	"The lake at base camp? I don't swim there. Nobody swims there. Don't ask.",
+	"Orange flags = ladder spots. Rope posts = rope spots. Blue ice = axe spot. Easy!",
+	"Fun fact: there are 1,500 stars up here and I've named all of them Dave.",
+}
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="3">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="4">
+      <Properties>
+        <string name="Name">Everest</string>
+      </Properties>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Build</string>
+          <string name="Source"><![CDATA[-- Build: tiny helpers for making retro studded parts, signs, figures and prompts.
+
+local CollectionService = game:GetService("CollectionService")
+
+local Build = {}
+
+Build.Colors = {
+	Snow = Color3.fromRGB(242, 245, 250),
+	SnowShade = Color3.fromRGB(222, 230, 240),
+	Rock = Color3.fromRGB(99, 95, 98),
+	RockDark = Color3.fromRGB(70, 68, 74),
+	RockLight = Color3.fromRGB(128, 124, 126),
+	Yellow = Color3.fromRGB(196, 170, 104),
+	Ice = Color3.fromRGB(150, 205, 240),
+	IceDeep = Color3.fromRGB(90, 160, 215),
+	Wood = Color3.fromRGB(124, 92, 70),
+	WoodDark = Color3.fromRGB(86, 64, 50),
+	Pine = Color3.fromRGB(40, 110, 60),
+	Orange = Color3.fromRGB(255, 140, 0),
+	Red = Color3.fromRGB(196, 40, 28),
+	Gold = Color3.fromRGB(255, 200, 40),
+	Black = Color3.fromRGB(27, 42, 53),
+	White = Color3.fromRGB(255, 255, 255),
+	Green = Color3.fromRGB(75, 151, 75),
+	Alien = Color3.fromRGB(110, 230, 90),
+	Abyss = Color3.fromRGB(16, 30, 60),
+	Metal = Color3.fromRGB(160, 165, 175),
+	Skin = Color3.fromRGB(245, 205, 48), -- classic noob yellow
+	Blue = Color3.fromRGB(13, 105, 172),
+	Navy = Color3.fromRGB(40, 60, 110),
+}
+
+export type PartOpts = {
+	class: string?,
+	shape: Enum.PartType?,
+	material: Enum.Material?,
+	transparency: number?,
+	reflectance: number?,
+	collide: boolean?,
+	touch: boolean?,
+	shadow: boolean?,
+	name: string?,
+	studSides: boolean?,
+	smooth: boolean?,
+	neon: boolean?,
+	tag: string?,
+}
+
+local STUD = Enum.SurfaceType.Studs
+local INLET = Enum.SurfaceType.Inlet
+local SMOOTH = Enum.SurfaceType.Smooth
+
+function Build.part(parent: Instance?, size: Vector3, cf: CFrame, color: Color3, opts: PartOpts?): BasePart
+	local o: PartOpts = opts or {}
+	local p = Instance.new(o.class or "Part") :: BasePart
+	if o.shape and p:IsA("Part") then
+		(p :: Part).Shape = o.shape
+	end
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = if o.neon then Enum.Material.Neon else (o.material or Enum.Material.Plastic)
+	if o.smooth then
+		p.TopSurface = SMOOTH
+		p.BottomSurface = SMOOTH
+	else
+		p.TopSurface = STUD
+		p.BottomSurface = INLET
+		if o.studSides then
+			p.LeftSurface = STUD
+			p.RightSurface = STUD
+			p.FrontSurface = STUD
+			p.BackSurface = STUD
+		end
+	end
+	p.Transparency = o.transparency or 0
+	p.Reflectance = o.reflectance or 0
+	if o.collide == false then
+		p.CanCollide = false
+		p.CanTouch = o.touch == true
+		p.CanQuery = o.touch == true
+	end
+	if o.shadow == false then
+		p.CastShadow = false
+	end
+	p.Name = o.name or "Part"
+	if o.tag then
+		CollectionService:AddTag(p, o.tag)
+	end
+	p.Parent = parent
+	return p
+end
+
+-- A box defined by its bottom-center position (handy for things sitting on the ground).
+function Build.onGround(parent: Instance?, size: Vector3, bottom: Vector3, color: Color3, opts: PartOpts?, yaw: number?): BasePart
+	local cf = CFrame.new(bottom + Vector3.new(0, size.Y / 2, 0)) * CFrame.Angles(0, yaw or 0, 0)
+	return Build.part(parent, size, cf, color, opts)
+end
+
+function Build.model(parent: Instance?, name: string): Model
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = parent
+	return m
+end
+
+function Build.folder(parent: Instance?, name: string): Folder
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = parent
+	return f
+end
+
+-- Text on a face of a part.
+function Build.label(part: BasePart, text: string, face: Enum.NormalId?, opts: { color: Color3?, bg: Color3?, font: Enum.Font?, name: string? }?): TextLabel
+	local o = opts or {}
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face or Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0.3
+	gui.Parent = part
+	local t = Instance.new("TextLabel")
+	t.Name = o.name or "Text"
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = if o.bg then 0 else 1
+	if o.bg then
+		t.BackgroundColor3 = o.bg
+	end
+	t.TextColor3 = o.color or Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.6
+	t.Font = o.font or Enum.Font.Arcade
+	t.TextScaled = true
+	t.TextWrapped = true
+	t.Text = text
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0.04, 0)
+	pad.PaddingRight = UDim.new(0.04, 0)
+	pad.PaddingTop = UDim.new(0.06, 0)
+	pad.PaddingBottom = UDim.new(0.06, 0)
+	pad.Parent = t
+	t.Parent = gui
+	return t
+end
+
+-- A wooden signpost. `facing` is the direction the readable side faces
+-- (i.e. towards where the reader stands).
+function Build.sign(parent: Instance?, base: Vector3, facing: Vector3, text: string, width: number?, height: number?, color: Color3?): Model
+	local w = width or 8
+	local h = height or 4
+	local m = Build.model(parent, "Sign")
+	local flat = Vector3.new(facing.X, 0, facing.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	flat = flat.Unit
+	Build.onGround(m, Vector3.new(0.6, 4, 0.6), base, Build.Colors.WoodDark, { name = "Post" })
+	local center = base + Vector3.new(0, 4 + h / 2, 0)
+	local board = Build.part(m, Vector3.new(w, h, 0.4), CFrame.lookAt(center, center + flat), color or Build.Colors.Wood, { name = "Board" })
+	Build.label(board, text, Enum.NormalId.Front)
+	return m
+end
+
+export type FigureSpec = {
+	head: Color3?,
+	torso: Color3?,
+	arms: Color3?,
+	legs: Color3?,
+	scale: number?,
+	face: boolean?,
+	material: Enum.Material?,
+}
+
+-- A classic blocky figure standing with its feet at `feet`, facing `facing`.
+function Build.figure(parent: Instance?, name: string, feet: Vector3, facing: Vector3, spec: FigureSpec?): (Model, { [string]: BasePart })
+	local s = spec or {}
+	local k = s.scale or 1
+	local flat = Vector3.new(facing.X, 0, facing.Z)
+	if flat.Magnitude < 0.01 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	local cf = CFrame.lookAt(feet, feet + flat.Unit)
+	local m = Build.model(parent, name)
+	local parts: { [string]: BasePart } = {}
+	local mat = s.material
+	local function piece(n: string, size: Vector3, offset: Vector3, color: Color3)
+		parts[n] = Build.part(m, size * k, cf * CFrame.new(offset * k), color, { name = n, material = mat })
+	end
+	local skin = s.head or Build.Colors.Skin
+	piece("LeftLeg", Vector3.new(1, 2, 1), Vector3.new(-0.5, 1, 0), s.legs or Build.Colors.Green)
+	piece("RightLeg", Vector3.new(1, 2, 1), Vector3.new(0.5, 1, 0), s.legs or Build.Colors.Green)
+	piece("Torso", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), s.torso or Build.Colors.Blue)
+	piece("LeftArm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 3, 0), s.arms or skin)
+	piece("RightArm", Vector3.new(1, 2, 1), Vector3.new(1.5, 3, 0), s.arms or skin)
+	piece("Head", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 4.6, 0), skin)
+	if s.face ~= false then
+		local d = Instance.new("Decal")
+		d.Texture = "rbxasset://textures/face.png"
+		d.Face = Enum.NormalId.Front
+		d.Parent = parts.Head
+	end
+	m.PrimaryPart = parts.Torso
+	return m, parts
+end
+
+function Build.prompt(part: Instance, action: string, object: string, distance: number?, hold: number?): ProximityPrompt
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = action
+	pp.ObjectText = object
+	pp.MaxActivationDistance = distance or 10
+	pp.HoldDuration = hold or 0
+	pp.RequiresLineOfSight = false
+	pp.KeyboardKeyCode = Enum.KeyCode.E
+	pp.Parent = part
+	return pp
+end
+
+function Build.light(part: BasePart, color: Color3, range: number, brightness: number?): PointLight
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness or 1.5
+	l.Shadows = false
+	l.Parent = part
+	return l
+end
+
+-- Classic pine tree: trunk plus stacked studded green blocks with snow caps.
+function Build.pine(parent: Instance?, base: Vector3, size: number, rng: Random)
+	local m = Build.model(parent, "Pine")
+	Build.onGround(m, Vector3.new(1.4 * size, 3 * size, 1.4 * size), base, Build.Colors.WoodDark)
+	local y = 3 * size
+	local w = 7 * size
+	for _ = 1, 3 do
+		local yaw = rng:NextNumber(0, math.pi / 2)
+		Build.onGround(m, Vector3.new(w, 2.4 * size, w), base + Vector3.new(0, y, 0), Build.Colors.Pine, nil, yaw)
+		Build.onGround(m, Vector3.new(w * 0.9, 0.4, w * 0.9), base + Vector3.new(0, y + 2.4 * size, 0), Build.Colors.Snow, nil, yaw)
+		y += 2.6 * size
+		w *= 0.68
+	end
+	return m
+end
+
+-- A two-wedge A-frame tent. `cf` is the bottom-center, facing the door.
+function Build.tent(parent: Instance?, cf: CFrame, color: Color3)
+	local m = Build.model(parent, "Tent")
+	Build.part(m, Vector3.new(6, 4, 3), cf * CFrame.new(-1.5, 2, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart" })
+	Build.part(m, Vector3.new(6, 4, 3), cf * CFrame.new(1.5, 2, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart" })
+	Build.part(m, Vector3.new(1.4, 2.4, 0.2), cf * CFrame.new(0, 1.2, -3.05), Build.Colors.Black, { collide = false, smooth = true })
+	return m
+end
+
+return Build
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Cold</string>
+          <string name="Source"><![CDATA[-- Cold: every player has Warmth (0-100). It drains faster the higher you
+-- climb and the worse the weather. Campfires and hot cocoa warm you up.
+-- At 0 you become a popsicle and thaw out at your last checkpoint.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Build = require(script.Parent.Build)
+local Net = require(script.Parent.Net)
+local Weather = require(script.Parent.Weather)
+
+local Cold = {}
+
+type Heat = { center: Vector3, radius: number }
+local heats: { Heat } = {}
+local frozen: { [Player]: boolean } = {}
+local lastQuip: { [Player]: number } = {}
+local cocoaCooldown: { [Player]: number } = {}
+
+function Cold.registerHeat(center: Vector3, radius: number)
+	table.insert(heats, { center = center, radius = radius })
+end
+
+local function nearHeat(p: Vector3): boolean
+	for _, h in heats do
+		if (p - h.center).Magnitude <= h.radius then
+			return true
+		end
+	end
+	return false
+end
+
+function Cold.drinkCocoa(player: Player)
+	local now = os.clock()
+	if (cocoaCooldown[player] or 0) > now then
+		Net.notify(player, "toast", "Still drinking...", "Give your tongue a second. It's hot.")
+		return
+	end
+	cocoaCooldown[player] = now + 12
+	player:SetAttribute("Warmth", 100)
+	Net.notify(player, "toast", "HOT COCOA!", "Ahh. Tiny marshmallows. Warmth fully restored!")
+end
+
+local function freeze(player: Player, char: Model)
+	if frozen[player] then
+		return
+	end
+	frozen[player] = true
+	player:SetAttribute("Frozen", true)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	for _, d in char:GetDescendants() do
+		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+			d.Color = Color3.fromRGB(160, 215, 255)
+			d.Material = Enum.Material.Ice
+		end
+	end
+	if root then
+		root.Anchored = true
+		local cube = Build.part(char, Vector3.new(5, 7, 5), root.CFrame * CFrame.new(0, -0.5, 0), Build.Colors.Ice, {
+			name = "IceCube",
+			transparency = 0.55,
+			collide = false,
+			reflectance = 0.2,
+		})
+		cube.Anchored = true
+	end
+	local msgs = Config.FREEZE_MESSAGES
+	Net.notify(player, "danger", "YOU FROZE!", msgs[math.random(1, #msgs)])
+	task.delay(3.5, function()
+		frozen[player] = nil
+		if player.Parent then
+			player:SetAttribute("Frozen", false)
+			player:SetAttribute("Warmth", 100)
+			player:LoadCharacter()
+		end
+	end)
+end
+
+local TICK = 0.25
+
+local function step(player: Player)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not root or not hum or hum.Health <= 0 or frozen[player] then
+		return
+	end
+	local pos = root.Position
+	local w = Config.WEATHER[Weather.current]
+	local temp = Config.tempAt(pos.Y) + w.temp
+	local warmth = (player:GetAttribute("Warmth") :: number?) or 100
+	local cozy = nearHeat(pos)
+	if cozy then
+		warmth = math.min(100, warmth + Config.HEAT_RATE * TICK)
+		temp = 21
+	elseif temp < 0 then
+		warmth -= -temp * Config.COLD_RATE * TICK
+	end
+	warmth = math.max(0, warmth)
+	player:SetAttribute("Warmth", warmth)
+	player:SetAttribute("Temp", math.floor(temp))
+	player:SetAttribute("Cozy", cozy)
+
+	if warmth < 30 and not cozy then
+		local now = os.clock()
+		if (lastQuip[player] or 0) < now then
+			lastQuip[player] = now + 25
+			local q = Config.COLD_QUIPS
+			Net.notify(player, "danger", "You're freezing!", q[math.random(1, #q)])
+		end
+	end
+	if warmth <= 0 then
+		freeze(player, char)
+	end
+end
+
+function Cold.start()
+	Players.PlayerRemoving:Connect(function(p)
+		frozen[p] = nil
+		lastQuip[p] = nil
+		cocoaCooldown[p] = nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(TICK)
+			for _, p in Players:GetPlayers() do
+				step(p)
+			end
+		end
+	end)
+end
+
+return Cold
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Cryptids</string>
+          <string name="Source"><![CDATA[-- Cryptids: unexplained sightings during bad weather.
+--   * Blizzard / Whiteout: a huge pale figure appears in the distance, walks
+--     away, and vanishes if anyone gets close. Was it the Yeti? (Yes.)
+--   * Fog: two glowing eyes watch you from the mist... then blink out.
+-- Nobody ever gets a clear look. That's the point.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Build = require(script.Parent.Build)
+local Net = require(script.Parent.Net)
+local Weather = require(script.Parent.Weather)
+
+local Cryptids = {}
+
+local SIGHTING_LINES = {
+	"Did you see that?! ...nah. Probably just a big snowman. Walking. Away from you.",
+	"Something HUGE just walked past in the snow. Dave says it was 'nothing'. Dave is lying.",
+	"A giant shape in the storm. It waved? It definitely waved.",
+}
+local EYE_LINES = {
+	"Two glowing eyes in the fog... and then nothing. You are NOT going to sleep tonight.",
+	"Something is watching you from the mist. It blinked first. You win?",
+}
+
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+
+local function groundNear(origin: Vector3, minD: number, maxD: number): Vector3?
+	local exclude = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(exclude, p.Character)
+		end
+	end
+	params.FilterDescendantsInstances = exclude
+	for _ = 1, 10 do
+		local a = math.random() * math.pi * 2
+		local d = minD + math.random() * (maxD - minD)
+		local probe = origin + Vector3.new(math.cos(a) * d, 30, math.sin(a) * d)
+		local hit = workspace:Raycast(probe, Vector3.new(0, -60, 0), params)
+		if hit and math.abs(hit.Position.Y - origin.Y) < 5 and hit.Instance.Transparency < 0.5 then
+			return hit.Position
+		end
+	end
+	return nil
+end
+
+local function anyoneWithin(p: Vector3, r: number): boolean
+	for _, plr in Players:GetPlayers() do
+		local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and (root.Position - p).Magnitude < r then
+			return true
+		end
+	end
+	return false
+end
+
+local function poof(model: Model)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			TweenService:Create(d, TweenInfo.new(0.6), { Transparency = 1 }):Play()
+		end
+	end
+	task.delay(0.7, function()
+		model:Destroy()
+	end)
+end
+
+local function yetiSighting(player: Player, root: BasePart)
+	local feet = groundNear(root.Position - Vector3.new(0, 3, 0), 55, 85)
+	if not feet then
+		return
+	end
+	local p = feet :: Vector3
+	local away = Vector3.new(p.X - root.Position.X, 0, p.Z - root.Position.Z).Unit
+	local model = Build.figure(workspace, "???", p, away, {
+		head = Color3.fromRGB(225, 230, 240),
+		torso = Color3.fromRGB(225, 230, 240),
+		arms = Color3.fromRGB(225, 230, 240),
+		legs = Color3.fromRGB(225, 230, 240),
+		face = false,
+		scale = 1.9,
+	})
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Transparency = 0.25
+		end
+	end
+	local lines = SIGHTING_LINES
+	Net.notify(player, "toast", "...!?", lines[math.random(1, #lines)])
+
+	local start = model:GetPivot()
+	local t0 = os.clock()
+	while model.Parent and os.clock() - t0 < 9 do
+		local a = (os.clock() - t0) / 9
+		-- the walk: a little bob each step
+		local bob = math.abs(math.sin(a * 40)) * 0.4
+		model:PivotTo(start + away * (a * 22) + Vector3.new(0, bob, 0))
+		if anyoneWithin(model:GetPivot().Position, 28) then
+			break
+		end
+		task.wait(0.1)
+	end
+	poof(model)
+end
+
+local function eyesSighting(player: Player, root: BasePart)
+	local feet = groundNear(root.Position - Vector3.new(0, 3, 0), 35, 60)
+	if not feet then
+		return
+	end
+	local p = (feet :: Vector3) + Vector3.new(0, 4.5, 0)
+	local model = Build.model(workspace, "???")
+	local toward = Vector3.new(root.Position.X - p.X, 0, root.Position.Z - p.Z).Unit
+	local side = toward:Cross(Vector3.yAxis)
+	for _, s in { -0.6, 0.6 } do
+		local e = Build.part(model, Vector3.new(0.5, 0.3, 0.2), CFrame.lookAt(p + side * s, p + side * s + toward), Color3.fromRGB(255, 60, 40), {
+			neon = true,
+			collide = false,
+			smooth = true,
+			shadow = false,
+			name = "Eye",
+		})
+		Build.light(e, Color3.fromRGB(255, 60, 40), 6, 2)
+	end
+	local lines = EYE_LINES
+	Net.notify(player, "toast", "...", lines[math.random(1, #lines)])
+	local t0 = os.clock()
+	while model.Parent and os.clock() - t0 < 7 do
+		if anyoneWithin(p, 20) then
+			break
+		end
+		task.wait(0.2)
+	end
+	model:Destroy()
+end
+
+function Cryptids.start()
+	task.spawn(function()
+		while true do
+			task.wait(math.random(18, 30))
+			local w = Weather.current
+			if w ~= "Blizzard" and w ~= "Whiteout" and w ~= "Fog" then
+				continue
+			end
+			local candidates = {}
+			for _, p in Players:GetPlayers() do
+				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root and Config.terraceAt(root.Position.Y) >= 0 then
+					table.insert(candidates, { p, root })
+				end
+			end
+			if #candidates == 0 then
+				continue
+			end
+			local pick = candidates[math.random(1, #candidates)]
+			if w == "Fog" then
+				task.spawn(eyesSighting, pick[1], pick[2])
+			else
+				task.spawn(yetiSighting, pick[1], pick[2])
+			end
+		end
+	end)
+end
+
+return Cryptids
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">EasterEggs</string>
+          <string name="Source"><![CDATA[-- EasterEggs: secrets and cryptid clues hidden OFF the main trail.
+--
+-- On every terrace the trail goes up at B(k). If you keep walking PAST the
+-- ladder / ice wall / ramp and round the next corner, you reach a dead end
+-- full of weird stuff. Two more secrets hide in the forest at base camp.
+--
+-- Every secret has a big "Inspect" prompt and a popup that explains exactly
+-- what you found, so anyone gets the joke.
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Build = require(script.Parent.Build)
+local Layout = require(script.Parent.Layout)
+local Mountain = require(script.Parent.Mountain)
+local Progress = require(script.Parent.Progress)
+local Net = require(script.Parent.Net)
+
+local C = Build.Colors
+local EasterEggs = {}
+
+local world: Instance
+
+-- A spot in terrace k's secret zone: dt past the ascent, `fromWall` studs
+-- out from the cliff. Returns position, outward normal, path direction.
+local function spot(k: number, dt: number, fromWall: number): (Vector3, Vector3, Vector3)
+	return Layout.point(k, Layout.B(k) + dt, Layout.inner(k) + fromWall)
+end
+
+local function secretPrompt(part: Instance, id: string, name: string, distance: number?)
+	local pp = Build.prompt(part, "Inspect", name, distance or 10)
+	pp.Triggered:Connect(function(player)
+		Progress.findSecret(player, id)
+	end)
+	return pp
+end
+
+local function cluePrompt(part: Instance, id: string, distance: number?)
+	local pp = Build.prompt(part, "Inspect", "Yeti Clue?", distance or 10)
+	pp.Triggered:Connect(function(player)
+		Progress.findClue(player, id)
+	end)
+	return pp
+end
+
+---------------------------------------------------------------------------
+-- Terrace 0: the Lost Penguin
+---------------------------------------------------------------------------
+local function penguin()
+	local m = Build.model(world, "Secret_Penguin")
+	local p, n, tan = spot(0, 0.17, 10)
+	local face = -tan
+	local cf = CFrame.lookAt(p, p + face)
+	local body = Build.part(m, Vector3.new(2, 3, 1.8), cf * CFrame.new(0, 1.9, 0), C.Black, { name = "Body" })
+	Build.part(m, Vector3.new(1.4, 2.2, 0.2), cf * CFrame.new(0, 1.8, -0.95), C.White, { name = "Belly" })
+	Build.part(m, Vector3.new(1.6, 1.4, 1.5), cf * CFrame.new(0, 4.1, 0), C.Black, { name = "Head" })
+	Build.part(m, Vector3.new(0.5, 0.3, 0.6), cf * CFrame.new(0, 4, -1), C.Orange, { name = "Beak" })
+	for _, x in { -0.4, 0.4 } do
+		Build.part(m, Vector3.new(0.3, 0.3, 0.1), cf * CFrame.new(x, 4.35, -0.76), C.White, { name = "Eye" })
+		Build.part(m, Vector3.new(0.6, 0.3, 1), cf * CFrame.new(x, 0.15, -0.3), C.Orange, { name = "Foot" })
+		Build.part(m, Vector3.new(0.3, 1.8, 1), cf * CFrame.new(x * 3, 2, 0) * CFrame.Angles(0, 0, x * 0.4), C.Black, { name = "Wing" })
+	end
+	-- a tiny suitcase and a map of the wrong pole
+	Build.onGround(m, Vector3.new(1.6, 1.2, 0.6), p + tan * -2 + n * 1.5, C.Red, { name = "Suitcase" })
+	Build.sign(m, p + n * 4 - tan * 2, face, "ANTARCTICA ->\n(??)", 5, 2.4)
+	secretPrompt(body, "Penguin", "Lost Penguin")
+end
+
+---------------------------------------------------------------------------
+-- Terrace 1: Yeti clue - blurry photo
+---------------------------------------------------------------------------
+local function blurryPhoto()
+	local m = Build.model(world, "Clue_Photo")
+	local p, n, tan = spot(1, 0.15, 6)
+	local face = -tan
+	-- easel
+	Build.onGround(m, Vector3.new(0.3, 5, 0.3), p + n * 1.5, C.WoodDark)
+	Build.onGround(m, Vector3.new(0.3, 5, 0.3), p - n * 1.5, C.WoodDark)
+	local center = p + Vector3.new(0, 4.5, 0)
+	local board = Build.part(m, Vector3.new(4.5, 3.4, 0.3), CFrame.lookAt(center, center + face), C.White, { name = "Photo" })
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.Parent = board
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(120, 130, 140)
+	bg.Parent = gui
+	local blob = Instance.new("Frame")
+	blob.AnchorPoint = Vector2.new(0.5, 0.5)
+	blob.Position = UDim2.fromScale(0.55, 0.55)
+	blob.Size = UDim2.fromScale(0.35, 0.6)
+	blob.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+	blob.Parent = bg
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = blob
+	local grad = Instance.new("UIGradient")
+	grad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 0.6),
+	})
+	grad.Parent = blob
+	local cap = Instance.new("TextLabel")
+	cap.BackgroundTransparency = 1
+	cap.Size = UDim2.fromScale(1, 0.2)
+	cap.Position = UDim2.fromScale(0, 0.8)
+	cap.Text = "IS THIS HIM??"
+	cap.Font = Enum.Font.Arcade
+	cap.TextScaled = true
+	cap.TextColor3 = Color3.new(1, 0.2, 0.2)
+	cap.Parent = bg
+	cluePrompt(board, "Photo")
+end
+
+---------------------------------------------------------------------------
+-- Terrace 2: Staff Only door + footprints that go up the wall
+---------------------------------------------------------------------------
+local function devDoor()
+	local m = Build.model(world, "Secret_DevDoor")
+	local p, n = spot(2, 0.08, 0.2)
+	local center = p + Vector3.new(0, 3.5, 0)
+	local door = Build.part(m, Vector3.new(4, 7, 0.4), CFrame.lookAt(center, center + n), C.Wood, { name = "Door" })
+	Build.label(door, "STAFF\nONLY", Enum.NormalId.Front, { color = C.Gold })
+	Build.part(m, Vector3.new(0.4, 0.4, 0.4), door.CFrame * CFrame.new(1.4, -0.4, -0.3), C.Gold, { name = "Knob", shape = Enum.PartType.Ball })
+	Build.part(m, Vector3.new(5, 0.6, 0.8), door.CFrame * CFrame.new(0, 3.8, -0.2), C.WoodDark, { name = "Frame" })
+	secretPrompt(door, "DevDoor", "Staff Only Door")
+end
+
+local function footprints()
+	local m = Build.model(world, "Clue_Footprints")
+	local p, n, tan = spot(2, 0.17, 0)
+	local y = Config.H(2)
+	local top = Config.H(3)
+	-- prints walking towards the cliff...
+	for i = 0, 4 do
+		local side = if i % 2 == 0 then 0.8 else -0.8
+		local fp = p + n * (12 - i * 2.3) + tan * side
+		Build.part(m, Vector3.new(1.4, 0.15, 2.4), CFrame.lookAt(fp + Vector3.new(0, 0.08, 0), fp + Vector3.new(0, 0.08, 0) - n), C.RockDark, { name = "Footprint", collide = false })
+	end
+	-- ...and then straight UP it
+	local step = 0
+	local h = y + 2
+	while h < top - 1 do
+		local side = if step % 2 == 0 then 0.8 else -0.8
+		local fp = Vector3.new(p.X, h, p.Z) + n * 0.1 + tan * side
+		Build.part(m, Vector3.new(1.4, 2.4, 0.15), CFrame.new(fp) * CFrame.Angles(0, if math.abs(n.X) > 0.5 then math.rad(90) else 0, 0), C.RockDark, { name = "WallPrint", collide = false })
+		h += 2.6
+		step += 1
+	end
+	local marker = Build.onGround(m, Vector3.new(2, 0.3, 2), p + n * 12, C.SnowShade, { name = "Start" })
+	cluePrompt(marker, "Footprints", 12)
+end
+
+---------------------------------------------------------------------------
+-- Terrace 3: the Chillin' Snowman
+---------------------------------------------------------------------------
+local function snowman()
+	local m = Build.model(world, "Secret_Snowman")
+	local p, n, tan = spot(3, 0.15, 12)
+	local face = n
+	local cf = CFrame.lookAt(p, p + face)
+	-- towel + beach chair
+	Build.part(m, Vector3.new(4, 0.1, 7), cf * CFrame.new(0, 0.05, 0), C.Red, { name = "Towel", collide = false })
+	Build.part(m, Vector3.new(3.4, 0.4, 3), cf * CFrame.new(0, 1.2, 0), C.Blue, { name = "Seat" })
+	Build.part(m, Vector3.new(3.4, 3, 0.4), cf * CFrame.new(0, 2.6, 1.6) * CFrame.Angles(math.rad(-20), 0, 0), C.Blue, { name = "Back" })
+	for _, x in { -1.5, 1.5 } do
+		Build.part(m, Vector3.new(0.3, 1.2, 0.3), cf * CFrame.new(x, 0.6, -1.2), C.Metal)
+		Build.part(m, Vector3.new(0.3, 1.2, 0.3), cf * CFrame.new(x, 0.6, 1.2), C.Metal)
+	end
+	-- the snowman, lounging
+	local bottom = Build.part(m, Vector3.new(3, 3, 3), cf * CFrame.new(0, 2.6, 0.2), C.Snow, { name = "SnowBottom", shape = Enum.PartType.Ball })
+	Build.part(m, Vector3.new(2.3, 2.3, 2.3), cf * CFrame.new(0, 4.4, 0.6), C.Snow, { name = "SnowMiddle", shape = Enum.PartType.Ball })
+	local head = Build.part(m, Vector3.new(1.7, 1.7, 1.7), cf * CFrame.new(0, 5.9, 0.9), C.Snow, { name = "SnowHead", shape = Enum.PartType.Ball })
+	Build.part(m, Vector3.new(1.6, 0.4, 0.2), head.CFrame * CFrame.new(0, 0.15, -0.8), C.Black, { name = "Sunglasses" })
+	Build.part(m, Vector3.new(0.25, 0.25, 0.9), head.CFrame * CFrame.new(0, -0.15, -1.1), C.Orange, { name = "CarrotNose" })
+	-- drink with a tiny umbrella
+	Build.part(m, Vector3.new(0.5, 0.8, 0.5), cf * CFrame.new(2.4, 1.8, -0.5), C.Orange, { name = "Drink" })
+	-- beach umbrella
+	Build.onGround(m, Vector3.new(0.3, 7, 0.3), p + tan * 3, C.White)
+	for i = 0, 3 do
+		local col = if i % 2 == 0 then C.Red else C.White
+		Build.part(m, Vector3.new(6, 0.3, 1.5), CFrame.new(p + tan * 3 + Vector3.new(0, 7, 0)) * CFrame.Angles(0, i * math.pi / 4, 0), col, { name = "Umbrella" })
+	end
+	Build.sign(m, p - tan * 5, -tan, "PRIVATE BEACH\nNo tan lines allowed", 6, 2.6)
+	secretPrompt(bottom, "Snowman", "Chillin' Snowman")
+end
+
+---------------------------------------------------------------------------
+-- Terrace 4: the ALIEN frozen in the mountain wall (+ its crashed saucer)
+---------------------------------------------------------------------------
+local function alien()
+	local m = Build.model(world, "Secret_Alien")
+	local p, n, tan = spot(4, 0.1, 0)
+	-- block of ice half sunk into the cliff
+	local iceCenter = p + n * 1.5 + Vector3.new(0, 5.5, 0)
+	local iceSize = if math.abs(n.X) > 0.5 then Vector3.new(5, 11, 9) else Vector3.new(9, 11, 5)
+	local ice = Build.part(m, iceSize, CFrame.new(iceCenter), C.Ice, { name = "AlienIce", transparency = 0.45, reflectance = 0.2, studSides = true })
+
+	local feet = p + n * 1.6 + Vector3.new(0, 1.5, 0)
+	local fig, parts = Build.figure(m, "Alien", feet, n, {
+		head = C.Alien,
+		torso = C.Alien,
+		arms = C.Alien,
+		legs = C.Alien,
+		face = false,
+		scale = 0.95,
+	})
+	fig.Parent = m
+	-- one hand waving (stuck that way since 1953)
+	parts.RightArm.CFrame = parts.RightArm.CFrame * CFrame.new(0, 0.9, 0) * CFrame.Angles(0, 0, math.rad(150)) * CFrame.new(0, -0.9, 0)
+	-- big alien head with huge black eyes and antennae
+	local head = parts.Head
+	head.Size = Vector3.new(2.2, 2, 1.8)
+	head.CFrame = head.CFrame * CFrame.new(0, 0.5, 0)
+	local eyes = {}
+	for _, x in { -0.5, 0.5 } do
+		local e = Build.part(m, Vector3.new(0.7, 0.9, 0.2), head.CFrame * CFrame.new(x, 0.1, -0.9), C.Black, { name = "Eye" })
+		table.insert(eyes, e)
+		Build.part(m, Vector3.new(0.15, 1.4, 0.15), head.CFrame * CFrame.new(x * 1.2, 1.5, 0), C.Alien, { name = "Antenna" })
+		Build.part(m, Vector3.new(0.45, 0.45, 0.45), head.CFrame * CFrame.new(x * 1.2, 2.3, 0), C.Gold, { name = "AntennaTip", neon = true, shape = Enum.PartType.Ball })
+	end
+	CollectionService:AddTag(eyes[2], "AlienWink")
+	-- note
+	Build.sign(m, p + n * 6 - tan * 6, -tan, "DO NOT THAW\n(He's fine. Probably.)", 6, 2.6)
+	secretPrompt(ice, "Alien", "Frozen Alien", 12)
+
+	-- crashed flying saucer half buried in the snow nearby
+	local u, un = spot(4, 0.18, Layout.width(4) - 9)
+	local ufoCf = CFrame.new(u + Vector3.new(0, 1, 0)) * CFrame.Angles(math.rad(18), math.rad(30), math.rad(8))
+	local disc = Build.part(m, Vector3.new(1.6, 12, 12), ufoCf * CFrame.Angles(0, 0, math.rad(90)), C.Metal, { name = "Saucer", shape = Enum.PartType.Cylinder, reflectance = 0.3 })
+	Build.part(m, Vector3.new(5, 5, 5), ufoCf * CFrame.new(0, 1.4, 0), C.Ice, { name = "Dome", shape = Enum.PartType.Ball, transparency = 0.4 })
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		Build.part(m, Vector3.new(0.6, 0.6, 0.6), ufoCf * CFrame.new(math.cos(a) * 5.4, 0, math.sin(a) * 5.4), if i % 2 == 0 then C.Red else C.Gold, { name = "Light", neon = true, collide = false })
+	end
+	local _ = un
+	secretPrompt(disc, "Alien", "Crashed Saucer", 12)
+end
+
+---------------------------------------------------------------------------
+-- Terrace 5: Pizza guy + Yeti clue (fur)
+---------------------------------------------------------------------------
+local function pizza()
+	local m = Build.model(world, "Secret_Pizza")
+	local p, n, tan = spot(5, 0.09, 8)
+	local _, parts = Build.figure(m, "PizzaGuy", p, -tan, { torso = C.Red, legs = C.Black, arms = C.Red })
+	local head = parts.Head
+	Build.part(m, Vector3.new(1.3, 0.4, 1.3), head.CFrame * CFrame.new(0, 0.7, 0), C.Red, { name = "Cap" })
+	Build.part(m, Vector3.new(1.3, 0.15, 0.8), head.CFrame * CFrame.new(0, 0.55, -0.9), C.Red, { name = "Brim" })
+	-- holding the pizza box out
+	local box = Build.part(m, Vector3.new(3, 0.5, 3), parts.Torso.CFrame * CFrame.new(0, -0.2, -1.8), C.White, { name = "PizzaBox" })
+	Build.label(box, "PIZZA", Enum.NormalId.Top, { color = C.Red })
+	-- icicles: he's been here a while
+	for _, x in { -0.4, 0, 0.4 } do
+		Build.part(m, Vector3.new(0.2, 0.7, 0.2), head.CFrame * CFrame.new(x, -0.2, -0.8), C.Ice, { name = "Icicle", collide = false, smooth = true })
+	end
+	-- his scooter
+	local sp = p + tan * 4 + n * 3
+	Build.onGround(m, Vector3.new(1.4, 1, 4), sp + Vector3.new(0, 0.6, 0), C.Red, { name = "Scooter" })
+	Build.part(m, Vector3.new(0.4, 1.2, 1.2), CFrame.new(sp + Vector3.new(0, 0.6, 1.6)), C.Black, { shape = Enum.PartType.Cylinder })
+	Build.part(m, Vector3.new(0.4, 1.2, 1.2), CFrame.new(sp + Vector3.new(0, 0.6, -1.6)), C.Black, { shape = Enum.PartType.Cylinder })
+	Build.sign(m, p - tan * 4 + n * 3, -tan, "30 MINUTES\nOR IT'S FREE\n(it's been 6 years)", 6, 3)
+	secretPrompt(parts.Torso, "Pizza", "Pizza Guy")
+end
+
+local function fur()
+	local m = Build.model(world, "Clue_Fur")
+	local p = spot(5, 0.17, 4)
+	local rock = Build.onGround(m, Vector3.new(4, 3, 4), p, Mountain.rockColor(5), { studSides = true, name = "Rock" })
+	local rng = Random.new(42)
+	for _ = 1, 9 do
+		local o = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0, 0.8), rng:NextNumber(-1, 1))
+		Build.part(m, Vector3.new(0.6, 0.6, 0.6), CFrame.new(p + Vector3.new(0, 3.2, 0) + o) * CFrame.Angles(rng:NextNumber(), rng:NextNumber(), 0), C.White, { name = "Fur", collide = false, smooth = true })
+	end
+	cluePrompt(rock, "Fur")
+end
+
+---------------------------------------------------------------------------
+-- Terrace 6: Golden toilet + Yeti clue (journal)
+---------------------------------------------------------------------------
+local function toilet()
+	local m = Build.model(world, "Secret_Toilet")
+	local p, n, tan = spot(6, 0.08, 4)
+	local cf = CFrame.lookAt(p, p + n)
+	local gold = { reflectance = 0.4, studSides = true }
+	Build.part(m, Vector3.new(3, 1, 3), cf * CFrame.new(0, 0.5, 0), C.Gold, gold)
+	local bowl = Build.part(m, Vector3.new(2.6, 1.4, 3.2), cf * CFrame.new(0, 1.7, -0.2), C.Gold, { reflectance = 0.4, name = "Bowl" })
+	Build.part(m, Vector3.new(2.8, 0.3, 3.4), cf * CFrame.new(0, 2.55, -0.2), C.Gold, { reflectance = 0.4, name = "Seat" })
+	Build.part(m, Vector3.new(3, 3, 1.2), cf * CFrame.new(0, 3, 1.6), C.Gold, { reflectance = 0.4, name = "Tank" })
+	Build.part(m, Vector3.new(0.6, 0.3, 0.3), cf * CFrame.new(1.1, 4.1, 1), C.Metal, { name = "Handle" })
+	-- a little roll of toilet paper on a stick
+	Build.onGround(m, Vector3.new(0.3, 2.6, 0.3), p + tan * 2.5, C.Metal)
+	Build.part(m, Vector3.new(0.9, 0.9, 0.9), CFrame.new(p + tan * 2.5 + Vector3.new(0, 2.6, 0)), C.White, { shape = Enum.PartType.Cylinder })
+	Build.sign(m, p - tan * 4 + n * 2, -tan, "WORLD'S HIGHEST TOILET\nPlease flush.\n(Base camp says please DON'T.)", 7, 3.4)
+	secretPrompt(bowl, "Toilet", "Golden Toilet")
+end
+
+local function journal()
+	local m = Build.model(world, "Clue_Journal")
+	local p, _, tan = spot(6, 0.17, 7)
+	local crate = Build.onGround(m, Vector3.new(3, 2.4, 3), p, C.Wood, { name = "Crate" })
+	Build.part(m, Vector3.new(1.6, 0.3, 2), CFrame.new(p + Vector3.new(0, 2.55, 0)) * CFrame.Angles(0, 0.3, 0), C.Red, { name = "Journal" })
+	local lantern = Build.part(m, Vector3.new(0.6, 0.9, 0.6), CFrame.new(p + Vector3.new(0.9, 2.85, 0.9)), C.Gold, { name = "Lantern", neon = true })
+	Build.light(lantern, Color3.fromRGB(255, 200, 120), 10, 1)
+	Build.onGround(m, Vector3.new(3, 0.3, 2), p - tan * 3, C.Navy, { name = "SleepingBag" })
+	cluePrompt(crate, "Journal")
+end
+
+---------------------------------------------------------------------------
+-- Terrace 7: Vending machine + THE YETI'S CAVE (sealed until 4 clues)
+---------------------------------------------------------------------------
+local function vending()
+	local m = Build.model(world, "Secret_Vending")
+	local p, n, tan = spot(7, 0.07, 2.5)
+	local cf = CFrame.lookAt(p, p + n)
+	local body = Build.part(m, Vector3.new(4, 7, 3), cf * CFrame.new(0, 3.5, 0), C.Red, { name = "VendingMachine", studSides = true })
+	local glass = Build.part(m, Vector3.new(2.6, 4.6, 0.2), cf * CFrame.new(-0.4, 4, -1.55), C.Ice, { name = "Glass", neon = true, transparency = 0.2 })
+	Build.label(glass, "AIR\n$99.99\nSOLD OUT", Enum.NormalId.Front, { color = C.Red })
+	Build.part(m, Vector3.new(0.8, 2, 0.2), cf * CFrame.new(1.5, 4.4, -1.55), C.Black, { name = "Buttons" })
+	Build.light(glass, Color3.fromRGB(180, 220, 255), 10, 1)
+	local _ = tan
+	secretPrompt(body, "Vending", "Altitude Vending Machine")
+end
+
+local function yetiCave()
+	local m = Build.model(world, "Secret_YetiCave")
+	local k = 7
+	local p, n, tan = spot(k, 0.16, 0)
+	local y = Config.H(k)
+	local col = Mountain.rockColor(k)
+	local D, W, H = 10, 14, 10 -- depth (out from wall), width, height
+	local function at(out: number, side: number, up: number): Vector3
+		return Vector3.new(p.X, y, p.Z) + n * out + tan * side + Vector3.new(0, up, 0)
+	end
+	local function sz(out: number, side: number, up: number): Vector3
+		if math.abs(n.X) > 0.5 then
+			return Vector3.new(out, up, side)
+		end
+		return Vector3.new(side, up, out)
+	end
+	-- shell
+	Build.part(m, sz(D, 1.5, H), CFrame.new(at(D / 2, -W / 2, H / 2)), col, { studSides = true, name = "CaveWall" })
+	Build.part(m, sz(D, 1.5, H), CFrame.new(at(D / 2, W / 2, H / 2)), col, { studSides = true, name = "CaveWall" })
+	Build.part(m, sz(D + 1, W + 1.5, 1.5), CFrame.new(at(D / 2, 0, H + 0.75)), col, { studSides = true, name = "CaveRoof" })
+	Build.part(m, sz(D + 1.2, W + 1.8, 0.6), CFrame.new(at(D / 2, 0, H + 1.8)), C.Snow, { name = "RoofSnow" })
+	-- front wall with a doorway
+	local doorW, doorH = 6, 7
+	local sideW = (W - doorW) / 2
+	Build.part(m, sz(1.5, sideW, H), CFrame.new(at(D, -(doorW / 2 + sideW / 2), H / 2)), col, { studSides = true, name = "CaveFront" })
+	Build.part(m, sz(1.5, sideW, H), CFrame.new(at(D, doorW / 2 + sideW / 2, H / 2)), col, { studSides = true, name = "CaveFront" })
+	Build.part(m, sz(1.5, doorW, H - doorH), CFrame.new(at(D, 0, doorH + (H - doorH) / 2)), col, { studSides = true, name = "CaveFront" })
+	-- the seal: clients with all 4 clues make it vanish locally
+	local seal = Build.part(m, sz(1.2, doorW, doorH), CFrame.new(at(D, 0, doorH / 2)), C.IceDeep, {
+		name = "YetiSeal",
+		transparency = 0.25,
+		reflectance = 0.2,
+		studSides = true,
+		tag = "YetiSeal",
+	})
+	Build.label(seal, "SEALED BY A\nMYSTERIOUS FORCE", Enum.NormalId.Front, { color = C.White })
+	seal.CFrame = CFrame.lookAt(seal.Position, seal.Position + n)
+	seal.Size = Vector3.new(doorW, doorH, 1.2)
+	local sealPrompt = Build.prompt(seal, "Inspect", "Mysterious Ice", 10)
+	sealPrompt.Triggered:Connect(function(player)
+		local count = Progress.clueCount(player)
+		if count >= #Config.YETI_CLUES then
+			Net.notify(player, "clue", "The ice melts... for you.", "Walk on in. Something big lives here. Be polite.")
+		else
+			Net.notify(player, "clue", "SEALED BY A MYSTERIOUS FORCE",
+				string.format("Find all the Yeti clues to get in. You have %d/%d.\nHint: they're hidden past the ladders on the lower terraces.", count, #Config.YETI_CLUES))
+		end
+	end)
+	-- the sign outside
+	Build.sign(m, at(D + 3, -W / 2 - 3, 0), n, "KEEP OUT\n(this means you)\n- management", 6, 3)
+
+	-- inside: the Yeti, his couch and his TV
+	local yetiFeet = at(2.5, 2, 0)
+	local yeti, yp = Build.figure(m, "Yeti", yetiFeet, -tan, {
+		head = C.White,
+		torso = C.White,
+		arms = C.White,
+		legs = C.White,
+		face = false,
+		scale = 1.45,
+	})
+	Build.part(m, Vector3.new(1.2, 0.6, 0.2), yp.Head.CFrame * CFrame.new(0, -0.1, -0.9), Color3.fromRGB(90, 120, 180), { name = "YetiFace" })
+	for _, x in { -0.35, 0.35 } do
+		Build.part(m, Vector3.new(0.25, 0.25, 0.2), yp.Head.CFrame * CFrame.new(x, 0.1, -1), C.Black, { name = "YetiEye" })
+	end
+	-- couch behind him
+	Build.part(m, sz(3, 6, 1.6), CFrame.new(at(2.2, 4.5, 0.8)), Color3.fromRGB(120, 70, 60), { name = "Couch" })
+	Build.part(m, sz(1, 6, 3), CFrame.new(at(2.2, 7.2, 1.5)), Color3.fromRGB(110, 60, 50), { name = "CouchBack" })
+	-- TV on the other wall, facing the Yeti
+	local tvPos = at(3, -W / 2 + 1.5, 3.5)
+	local tv = Build.part(m, Vector3.new(4, 3, 0.8), CFrame.lookAt(tvPos, tvPos + tan), C.Black, { name = "TV" })
+	Build.label(tv, "LIVE", Enum.NormalId.Front, { color = C.Red, bg = Color3.fromRGB(20, 20, 30), name = "TVText" })
+	CollectionService:AddTag(tv, "YetiTV")
+	Build.light(tv, Color3.fromRGB(150, 180, 255), 12, 1.2)
+	-- fridge, because of course
+	Build.part(m, sz(2, 2.4, 5), CFrame.new(at(1.4, -W / 2 + 2, 2.5)), C.White, { name = "Fridge" })
+	-- a sneaky stash of TV remotes (see: the journal)
+	for i = 0, 2 do
+		Build.part(m, Vector3.new(0.4, 0.2, 1), CFrame.new(at(1.5, 5 + i * 0.6, 1.7)), C.Black, { name = "Remote" })
+	end
+
+	local yetiPrompt = Build.prompt(yp.Torso, "Say Hi", "The Yeti", 7)
+	yetiPrompt.Triggered:Connect(function(player)
+		if Progress.clueCount(player) >= #Config.YETI_CLUES then
+			Progress.findSecret(player, "YetiCave")
+		end
+	end)
+	local _ = yeti
+end
+
+---------------------------------------------------------------------------
+-- Terrace 8: Mountain Wi-Fi
+---------------------------------------------------------------------------
+local function wifi()
+	local m = Build.model(world, "Secret_WiFi")
+	local p, n, tan = spot(8, 0.15, 3)
+	local rock = Build.onGround(m, Vector3.new(3, 2, 3), p, Mountain.rockColor(8), { studSides = true, name = "Rock" })
+	local cf = CFrame.lookAt(p + Vector3.new(0, 2.4, 0), p + Vector3.new(0, 2.4, 0) - tan)
+	local router = Build.part(m, Vector3.new(2, 0.8, 1.4), cf, C.Black, { name = "Router" })
+	for _, x in { -0.7, 0.7 } do
+		Build.part(m, Vector3.new(0.15, 1.6, 0.15), cf * CFrame.new(x, 1, 0.5), C.Black, { name = "Antenna" })
+	end
+	for i = 0, 3 do
+		local led = Build.part(m, Vector3.new(0.2, 0.2, 0.1), cf * CFrame.new(-0.6 + i * 0.4, 0, -0.72), C.Green, { name = "LED", neon = true })
+		CollectionService:AddTag(led, "BlinkLED")
+	end
+	-- the duct tape
+	Build.part(m, Vector3.new(2.2, 0.3, 1.6), cf * CFrame.new(0, -0.2, 0), C.Metal, { name = "DuctTape" })
+	Build.sign(m, p + tan * 4 + n * 2, -tan, "FREE WI-FI\nPassword: 'password'", 6, 2.6)
+	secretPrompt(rock, "WiFi", "Mountain Wi-Fi")
+end
+
+---------------------------------------------------------------------------
+-- Base camp forest: Lake Brr (the Ice Worm) and the Lost Sock Dimension
+---------------------------------------------------------------------------
+local function lakeBrr()
+	local m = Build.model(world, "Secret_LakeBrr")
+	local lo, hi = Mountain.LAKE_MIN, Mountain.LAKE_MAX
+	local size = hi - lo
+	local center = (lo + hi) / 2
+	-- clear ice you can walk on
+	Build.part(m, Vector3.new(size.X, 1, size.Z), CFrame.new(center - Vector3.new(0, 0.5, 0)), C.Ice, {
+		name = "LakeIce",
+		transparency = 0.45,
+		reflectance = 0.25,
+		smooth = true,
+	})
+	-- dark water below
+	Build.part(m, Vector3.new(size.X, 0.4, size.Z), CFrame.new(center - Vector3.new(0, 11, 0)), C.Abyss, { name = "DeepWater", collide = false, smooth = true })
+	-- the worm: segments animated on each client
+	local worm = Build.folder(m, "IceWorm")
+	for i = 1, 14 do
+		local s = 3.2 - i * 0.12
+		local seg = Build.part(worm, Vector3.new(s, s, s), CFrame.new(center - Vector3.new(0, 6, 0)), Color3.fromRGB(30, 28, 40), {
+			name = "Segment",
+			collide = false,
+			shape = Enum.PartType.Ball,
+			smooth = true,
+		})
+		seg:SetAttribute("Index", i)
+		CollectionService:AddTag(seg, "IceWorm")
+		if i == 1 then
+			for _, x in { -0.8, 0.8 } do
+				local eye = Build.part(worm, Vector3.new(0.6, 0.6, 0.6), seg.CFrame, C.Gold, { name = "WormEye", collide = false, neon = true, shape = Enum.PartType.Ball })
+				eye:SetAttribute("Offset", x)
+				CollectionService:AddTag(eye, "IceWormEye")
+			end
+		end
+	end
+	worm:SetAttribute("Center", center - Vector3.new(0, 6, 0))
+	worm:SetAttribute("Radius", math.min(size.X, size.Z) / 2 - 8)
+	-- the sign is the thing you inspect
+	local signPos = Vector3.new(lo.X - 4, 0, center.Z)
+	local sign = Build.sign(m, signPos, Vector3.new(-1, 0, 0), "LAKE BRR\nDo not tap on the glass.\nDo not feed the shadow.", 9, 4)
+	secretPrompt(sign:FindFirstChild("Board") :: BasePart, "IceWorm", "Lake Brr", 12)
+	-- a hole in the ice with a fishing rod... and a very bent rod
+	local hole = center + Vector3.new(size.X / 2 - 8, 0, 0)
+	Build.part(m, Vector3.new(0.2, 6, 0.2), CFrame.new(hole + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, math.rad(40)), C.WoodDark, { name = "FishingRod", collide = false })
+	Build.onGround(m, Vector3.new(1.5, 1.4, 1.5), hole + Vector3.new(2.5, 0, 1), C.Blue, { name = "Bucket" })
+end
+
+local function lostSocks()
+	local m = Build.model(world, "Secret_Socks")
+	local c = Mountain.SOCKS
+	local rng = Random.new(99)
+	-- ring of boulders with one narrow way in
+	for i = 0, 13 do
+		local a = i / 14 * math.pi * 2
+		if i ~= 3 then
+			local p = c + Vector3.new(math.cos(a) * 16, 0, math.sin(a) * 16)
+			local h = rng:NextNumber(8, 12)
+			Build.onGround(m, Vector3.new(8, h, 8), p, C.Rock:Lerp(C.RockDark, rng:NextNumber()), { studSides = true, name = "Boulder" }, a)
+			Build.onGround(m, Vector3.new(8.2, 0.6, 8.2), p + Vector3.new(0, h, 0), C.Snow, { name = "SnowCap" }, a)
+		end
+	end
+	-- a big pile of mismatched socks
+	local colors = { C.Red, C.Blue, C.Gold, C.Green, C.White, Color3.fromRGB(255, 102, 204), Color3.fromRGB(170, 85, 255), C.Orange }
+	local pile: BasePart? = nil
+	for i = 1, 40 do
+		local r = rng:NextNumber(0, 7)
+		local a = rng:NextNumber(0, math.pi * 2)
+		local p = c + Vector3.new(math.cos(a) * r, rng:NextNumber(0.3, 3.5) * (1 - r / 8), math.sin(a) * r)
+		local cf = CFrame.new(p) * CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, 6), rng:NextNumber(-0.5, 0.5))
+		local col = colors[rng:NextInteger(1, #colors)]
+		local leg = Build.part(m, Vector3.new(0.8, 2.4, 0.8), cf, col, { name = "Sock" })
+		Build.part(m, Vector3.new(0.8, 0.8, 1.6), cf * CFrame.new(0, -1.2, -0.4), col, { name = "SockFoot" })
+		if i == 1 then
+			pile = leg
+		end
+	end
+	local entry = c + Vector3.new(math.cos(3 / 14 * math.pi * 2) * 10, 0, math.sin(3 / 14 * math.pi * 2) * 10)
+	Build.sign(m, entry, entry - c, "THE LOST SOCK\nDIMENSION", 7, 2.6)
+	local inspect = Build.onGround(m, Vector3.new(4, 0.4, 4), c + Vector3.new(0, 0, 0), C.SnowShade, { name = "PileBase" })
+	secretPrompt(inspect, "Socks", "Lost Sock Dimension", 14)
+	local _ = pile
+end
+
+function EasterEggs.build(parent: Instance)
+	world = Build.folder(parent, "Secrets")
+	penguin()
+	blurryPhoto()
+	devDoor()
+	footprints()
+	snowman()
+	alien()
+	pizza()
+	fur()
+	toilet()
+	journal()
+	vending()
+	yetiCave()
+	wifi()
+	lakeBrr()
+	lostSocks()
+
+	-- the alien winks every so often
+	task.spawn(function()
+		local eyes = CollectionService:GetTagged("AlienWink")
+		while true do
+			task.wait(math.random(5, 11))
+			for _, e in eyes do
+				local b = e :: BasePart
+				local size = b.Size
+				b.Size = Vector3.new(size.X, 0.12, size.Z)
+				task.delay(0.25, function()
+					b.Size = size
+				end)
+			end
+		end
+	end)
+end
+
+return EasterEggs
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
+        <Properties>
+          <string name="Name">Features</string>
+          <string name="Source"><![CDATA[-- Features: everything on the main trail — base camp, ascents (ramps,
+-- fixed ladders, ladder markers, ice walls), crevasses (ladder bridges and
+-- rope crossings), checkpoints, camps, tool pickups, funny signs and the summit.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Build = require(script.Parent.Build)
+local Layout = require(script.Parent.Layout)
+local Mountain = require(script.Parent.Mountain)
+local Progress = require(script.Parent.Progress)
+local Tools = require(script.Parent.Tools)
+local Cold = require(script.Parent.Cold)
+local Net = require(script.Parent.Net)
+
+local C = Build.Colors
+local Features = {}
+
+local world: Instance
+
+local FLAG_COLORS = {
+	Color3.fromRGB(13, 105, 172),
+	Color3.fromRGB(242, 243, 243),
+	Color3.fromRGB(196, 40, 28),
+	Color3.fromRGB(75, 151, 75),
+	Color3.fromRGB(245, 205, 48),
+}
+
+---------------------------------------------------------------------------
+-- small builders
+---------------------------------------------------------------------------
+local function prayerFlags(parent: Instance, a: Vector3, b: Vector3)
+	local dir = b - a
+	local n = math.max(2, math.floor(dir.Magnitude / 1.6))
+	Build.part(parent, Vector3.new(0.1, 0.1, dir.Magnitude), CFrame.lookAt((a + b) / 2, b), C.WoodDark, { collide = false, smooth = true, name = "String" })
+	for i = 1, n - 1 do
+		local p = a + dir * (i / n) - Vector3.new(0, 0.6 + math.sin(i / n * math.pi) * 0.4, 0)
+		Build.part(parent, Vector3.new(0.9, 1.1, 0.1), CFrame.lookAt(p, p + dir:Cross(Vector3.yAxis)), FLAG_COLORS[(i % #FLAG_COLORS) + 1], {
+			collide = false,
+			smooth = true,
+			shadow = false,
+			name = "PrayerFlag",
+		})
+	end
+end
+
+local function flagPole(parent: Instance, base: Vector3, color: Color3, height: number?)
+	local h = height or 8
+	Build.onGround(parent, Vector3.new(0.4, h, 0.4), base, C.Metal, { name = "Pole" })
+	Build.part(parent, Vector3.new(0.2, 2, 3), CFrame.new(base + Vector3.new(0, h - 1, 1.6)), color, { collide = false, name = "Flag", neon = true })
+end
+
+local function campfire(parent: Instance, base: Vector3, radius: number)
+	local m = Build.model(parent, "Campfire")
+	for i = 0, 3 do
+		Build.onGround(m, Vector3.new(4, 0.6, 0.8), base, C.WoodDark, nil, i * math.pi / 4)
+	end
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		Build.onGround(m, Vector3.new(1, 0.8, 1), base + Vector3.new(math.cos(a) * 2.8, 0, math.sin(a) * 2.8), C.RockLight)
+	end
+	local core = Build.onGround(m, Vector3.new(1, 1, 1), base + Vector3.new(0, 0.4, 0), C.Orange, { neon = true, collide = false, name = "Embers" })
+	local fire = Instance.new("Fire")
+	fire.Size = 6
+	fire.Heat = 9
+	fire.Parent = core
+	Build.light(core, Color3.fromRGB(255, 170, 90), 22, 2)
+	Cold.registerHeat(base + Vector3.new(0, 2, 0), radius)
+	return m
+end
+
+local function dave(parent: Instance, feet: Vector3, facing: Vector3, title: string?)
+	local m, parts = Build.figure(parent, "Dave the Sherpa", feet, facing, {
+		torso = C.Red,
+		legs = C.Navy,
+		arms = C.Red,
+		head = Color3.fromRGB(204, 142, 105),
+	})
+	-- beanie with a pompom
+	local head = parts.Head
+	Build.part(m, Vector3.new(1.3, 0.5, 1.3), head.CFrame * CFrame.new(0, 0.6, 0), C.Gold, { name = "Beanie" })
+	Build.part(m, Vector3.new(0.5, 0.5, 0.5), head.CFrame * CFrame.new(0, 1.05, 0), C.White, { name = "Pompom", shape = Enum.PartType.Ball })
+	local pp = Build.prompt(parts.Torso, "Talk", title or "Dave the Sherpa", 10)
+	pp.Triggered:Connect(function(player)
+		local lines = Config.DAVE_LINES
+		Net.notify(player, "dave", "Dave the Sherpa", lines[math.random(1, #lines)])
+	end)
+	return m
+end
+
+local function cocoa(parent: Instance, base: Vector3)
+	local m = Build.model(parent, "HotCocoa")
+	local crate = Build.onGround(m, Vector3.new(3, 2, 3), base, C.Wood, { name = "Crate" })
+	local mug = Build.onGround(m, Vector3.new(0.9, 1, 0.9), base + Vector3.new(0, 2, 0), C.Red, { name = "Mug", shape = Enum.PartType.Cylinder })
+	mug.CFrame = CFrame.new(base + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	Build.part(m, Vector3.new(0.1, 0.7, 0.7), mug.CFrame * CFrame.new(0.46, 0, 0), Color3.fromRGB(105, 64, 40), { name = "Cocoa", shape = Enum.PartType.Cylinder, collide = false })
+	local pp = Build.prompt(crate, "Drink", "Hot Cocoa", 9)
+	pp.Triggered:Connect(function(player)
+		Cold.drinkCocoa(player)
+	end)
+	return m
+end
+
+local function pickup(parent: Instance, base: Vector3, facing: Vector3, toolName: string, blurb: string)
+	local m = Build.model(parent, "Pickup_" .. toolName)
+	local ped = Build.onGround(m, Vector3.new(4, 3, 4), base, C.Wood, { name = "Rack" })
+	local glow = Build.onGround(m, Vector3.new(3, 0.2, 3), base + Vector3.new(0, 3, 0), C.Gold, { neon = true, name = "Glow" })
+	Build.light(glow, C.Gold, 10, 1)
+	local disp = base + Vector3.new(0, 4.6, 0)
+	if toolName == "Ladder" then
+		for x = -0.7, 0.7, 1.4 do
+			Build.part(m, Vector3.new(0.3, 3, 0.3), CFrame.new(disp + Vector3.new(x, 0, 0)), C.Metal)
+		end
+		for y = -1, 1 do
+			Build.part(m, Vector3.new(1.4, 0.2, 0.2), CFrame.new(disp + Vector3.new(0, y, 0)), C.Metal)
+		end
+	elseif toolName == "Rope" then
+		Build.part(m, Vector3.new(0.7, 2, 2), CFrame.new(disp) * CFrame.Angles(0, 0, math.rad(90)), C.Orange, { shape = Enum.PartType.Cylinder })
+	else
+		Build.part(m, Vector3.new(0.4, 3, 0.4), CFrame.new(disp), C.WoodDark)
+		Build.part(m, Vector3.new(0.3, 0.4, 2), CFrame.new(disp + Vector3.new(0, 1.4, -0.5)), C.Metal)
+	end
+	Build.sign(m, base + facing.Unit * 3.5 + facing:Cross(Vector3.yAxis).Unit * 4, facing, toolName:upper() .. "\n" .. blurb, 7, 3.4)
+	local pp = Build.prompt(ped, "Take " .. toolName, toolName, 10)
+	pp.Triggered:Connect(function(player)
+		if Tools.give(player, toolName) then
+			Net.notify(player, "toast", "GOT THE " .. toolName:upper() .. "!", blurb)
+		end
+	end)
+	return m
+end
+
+local function checkpointPad(parent: Instance, index: number, base: Vector3, facing: Vector3)
+	local m = Build.model(parent, "Checkpoint" .. index)
+	local pad = Build.onGround(m, Vector3.new(8, 0.4, 8), base, C.Gold, { name = "Pad" })
+	local side = facing:Cross(Vector3.yAxis).Unit
+	local a = base + side * 4.5
+	local b = base - side * 4.5
+	Build.onGround(m, Vector3.new(0.4, 7, 0.4), a, C.WoodDark)
+	Build.onGround(m, Vector3.new(0.4, 7, 0.4), b, C.WoodDark)
+	prayerFlags(m, a + Vector3.new(0, 7, 0), b + Vector3.new(0, 7, 0))
+	-- the pad is low, so make a taller invisible trigger that's easy to touch
+	local trigger = Build.onGround(m, Vector3.new(8, 6, 8), base, C.White, { transparency = 1, collide = false, touch = true, name = "Trigger" })
+	Progress.registerCheckpoint(index, CFrame.lookAt(base, base + facing), trigger)
+	return pad
+end
+
+---------------------------------------------------------------------------
+-- base camp
+---------------------------------------------------------------------------
+local function buildBaseCamp()
+	local f = Build.folder(world, "BaseCamp")
+	local c = Mountain.BASE_CAMP
+	local toMountain = Vector3.new(-1, 0, 0)
+
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "BaseCampSpawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(10, 1, 10)
+	spawn.CFrame = CFrame.lookAt(c + Vector3.new(0, 0.5, 0), c + Vector3.new(0, 0.5, 0) + toMountain)
+	spawn.Color = C.Gold
+	spawn.TopSurface = Enum.SurfaceType.Studs
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Parent = f
+	Progress.registerCheckpoint(0, CFrame.lookAt(c, c + toMountain), nil)
+
+	campfire(f, c + Vector3.new(-14, 0, 22), 18)
+	for i, off in { Vector3.new(-4, 0, 34), Vector3.new(6, 0, 34), Vector3.new(16, 0, 30), Vector3.new(-14, 0, 38) } do
+		local col = FLAG_COLORS[(i % #FLAG_COLORS) + 1]
+		Build.tent(f, CFrame.lookAt(c + off, c + Vector3.new(-14, 0, 22)), col)
+	end
+	dave(f, c + Vector3.new(-20, 0, 16), Vector3.new(1, 0, 0))
+	cocoa(f, c + Vector3.new(-6, 0, 18))
+	pickup(f, c + Vector3.new(-18, 0, -16), Vector3.new(1, 0, 0), "Ladder", "Mike's Ladder Rental. FREE! (Mike is frozen.) Click near orange flags.")
+
+	Build.sign(f, c + Vector3.new(-12, 0, 0), Vector3.new(1, 0, 0),
+		"BASE CAMP\n5,364 m\nPopulation: you + 1 confused yak", 12, 5)
+	Build.sign(f, c + Vector3.new(-6, 0, -10), Vector3.new(1, 0, 0),
+		"NO JUMPING.\nNot even a little hop. We checked.\nUse your TOOLS!", 10, 4)
+	Build.sign(f, c + Vector3.new(-40, 0, -44), Vector3.new(1, 0, 0),
+		"THE EASY BIT ->\n(It does not stay easy)", 9, 3.4)
+	Build.sign(f, c + Vector3.new(20, 0, 60), Vector3.new(-0.3, 0, -1),
+		"LAKE BRR ->\n(totally normal lake)\n(please visit)", 8, 4)
+	prayerFlags(f, c + Vector3.new(-24, 8, -20), c + Vector3.new(-24, 8, 40))
+
+	-- prayer flag poles
+	Build.onGround(f, Vector3.new(0.5, 8, 0.5), c + Vector3.new(-24, 0, -20), C.WoodDark)
+	Build.onGround(f, Vector3.new(0.5, 8, 0.5), c + Vector3.new(-24, 0, 40), C.WoodDark)
+end
+
+---------------------------------------------------------------------------
+-- ascents (terrace k -> k+1)
+---------------------------------------------------------------------------
+local function truss(parent: Instance, k: number, color: Color3?): TrussPart
+	local _, _, n = Layout.frame(Layout.B(k))
+	local Rw = Layout.inner(k)
+	local dh = Config.H(k + 1) - Config.H(k)
+	local h = dh + 2
+	local p = n * (Rw + 1)
+	local t = Instance.new("TrussPart")
+	t.Name = "Ladder"
+	t.Anchored = true
+	t.Size = Vector3.new(2, h, 2)
+	t.CFrame = CFrame.new(p.X, Config.H(k) + h / 2, p.Z)
+	t.Color = color or C.Metal
+	t.Parent = parent
+	return t
+end
+
+local function buildAscent(k: number)
+	local f = Build.folder(world, "Ascent" .. k)
+	local kind = Config.ASCENT[k]
+	local B = Layout.B(k)
+	local _, _, n, tan = Layout.frame(B)
+	local Rw = Layout.inner(k)
+	local y0, y1 = Config.H(k), Config.H(k + 1)
+	local dh = y1 - y0
+	local wall = Vector3.new(n.X * Rw, y0, n.Z * Rw)
+	local signSpot = wall + n * 9 - tan * 9
+
+	if kind == "ramp" then
+		local L = Layout.rampLength(k)
+		local center = wall + n * 5 - tan * (L / 2) + Vector3.new(0, dh / 2, 0)
+		Build.part(f, Vector3.new(10, dh, L), CFrame.lookAt(center, center - tan), C.Snow, { class = "WedgePart", name = "Ramp", studSides = true })
+		local landing = wall + n * 5 + tan * 3 + Vector3.new(0, dh / 2, 0)
+		local size = if math.abs(n.X) > 0.5 then Vector3.new(10, dh, 6) else Vector3.new(6, dh, 10)
+		Build.part(f, size, CFrame.new(landing), Mountain.rockColor(k + 1), { name = "Landing", studSides = true })
+		Build.part(f, Vector3.new(size.X, 0.6, size.Z), CFrame.new(landing + Vector3.new(0, dh / 2 + 0.3, 0)), C.Snow, { name = "LandingSnow" })
+		signSpot = wall + n * 13 - tan * (L + 4)
+		Build.sign(f, signSpot, -tan, "RAMP!\nWalk up. Yes, just walk.\nWhat a time to be alive.", 8, 3.4)
+	elseif kind == "truss" then
+		truss(f, k)
+		Build.sign(f, signSpot, -tan, "FIXED LADDER\nWalk into it and hold W to climb.", 8, 3)
+	elseif kind == "ladder" then
+		local padPos = wall + n * 3
+		local pad = Build.onGround(f, Vector3.new(5, 0.4, 5), padPos, C.Orange, { name = "LadderMarker", neon = true, tag = "LadderMarker" })
+		flagPole(f, padPos + tan * 3, C.Orange, 9)
+		flagPole(f, padPos - tan * 3, C.Orange, 9)
+		Tools.registerLadderMarker(pad, function()
+			return truss(world, k, C.Orange)
+		end)
+		Build.sign(f, signSpot, -tan, "LADDER MARKER\nEquip your LADDER and click here.\n(Free ladder at Base Camp!)", 9, 3.6)
+	elseif kind == "ice" then
+		local center = wall + n * 0.75 + Vector3.new(0, dh / 2, 0)
+		local size = if math.abs(n.X) > 0.5 then Vector3.new(1.5, dh, 12) else Vector3.new(12, dh, 1.5)
+		Build.part(f, size, CFrame.new(center), C.Ice, { name = "IceWall", tag = "IceWall", transparency = 0.1, reflectance = 0.15, studSides = true })
+		for i = 1, 5 do
+			local y = y0 + i * dh / 6
+			local off = (if i % 2 == 0 then 3 else -3)
+			Build.part(f, Vector3.new(0.6, 0.6, 0.6), CFrame.new(wall + n * 1.6 + tan * off + Vector3.new(0, y - y0, 0)), C.IceDeep, { name = "Crack", collide = false, smooth = true })
+		end
+		Build.sign(f, signSpot, -tan, "BLUE ICE\nEquip your ICE AXE and walk into the ice to climb.\nLet go of W to hang.", 9, 3.8)
+	end
+
+	-- arrival + checkpoint on the next terrace
+	local nextK = k + 1
+	if nextK <= Config.LAST_TERRACE then
+		local arrive = Vector3.new(n.X * (Rw - 5), y1, n.Z * (Rw - 5))
+		checkpointPad(f, nextK + 1, arrive, tan)
+	end
+end
+
+---------------------------------------------------------------------------
+-- crevasses
+---------------------------------------------------------------------------
+local function buildCrevasse(k: number)
+	local kind = Config.CREVASSE[k]
+	if not kind then
+		return
+	end
+	local f = Build.folder(world, "Crevasse" .. k)
+	local tc = Layout.A(k) + 0.5
+	local _, _, n, tan = Layout.frame(tc)
+	local mid = Layout.mid(k)
+	local w = Layout.width(k)
+	local W = Config.CREVASSE_WIDTH
+	local y = Config.H(k)
+	local center = Vector3.new(n.X * mid, y, n.Z * mid)
+
+	local size = if math.abs(n.X) > 0.5 then Vector3.new(w, 4, W) else Vector3.new(W, 4, w)
+	local abyss = Build.part(f, size, CFrame.new(center - Vector3.new(0, Config.SLAB - 2, 0)), C.Abyss, {
+		name = "CrevasseBottom",
+		collide = false,
+		touch = true,
+		neon = false,
+	})
+	Progress.registerHazard(abyss)
+	-- icy blue rim so the gap is easy to see
+	for _, s in { -W / 2 - 0.5, W / 2 + 0.5 } do
+		local rim = if math.abs(n.X) > 0.5 then Vector3.new(w, 0.2, 1) else Vector3.new(1, 0.2, w)
+		Build.part(f, rim, CFrame.new(center + tan * s + Vector3.new(0, 0.1, 0)), C.Ice, { collide = false, smooth = true, name = "Rim" })
+	end
+
+	if kind == "bridge" then
+		local padPos = center - tan * (W / 2 + 3)
+		local pad = Build.onGround(f, Vector3.new(4, 0.4, 4), padPos, C.Orange, { name = "LadderMarker", neon = true, tag = "LadderMarker" })
+		flagPole(f, padPos + n * 4, C.Orange, 7)
+		flagPole(f, padPos - n * 4, C.Orange, 7)
+		Tools.registerLadderMarker(pad, function()
+			local m = Build.model(world, "LadderBridge")
+			local len = W + 6
+			local deck = if math.abs(n.X) > 0.5 then Vector3.new(4, 0.6, len) else Vector3.new(len, 0.6, 4)
+			Build.part(m, deck, CFrame.new(center - Vector3.new(0, 0.3, 0)), C.Metal, { name = "Deck" })
+			for _, side in { -2.2, 2.2 } do
+				local rail = if math.abs(n.X) > 0.5 then Vector3.new(0.4, 0.4, len) else Vector3.new(len, 0.4, 0.4)
+				Build.part(m, rail, CFrame.new(center + n * side + Vector3.new(0, 0.2, 0)), C.Orange, { name = "Rail" })
+			end
+			return m
+		end)
+		Build.sign(f, padPos - tan * 6 + n * (w / 2 - 3), -tan, "CREVASSE!\nEquip LADDER, click the orange marker, walk across.\nKhumbu style!", 9, 3.8)
+	else
+		local postA = Build.onGround(f, Vector3.new(1, 5, 1), center - tan * (W / 2 + 2) + n * 2, C.WoodDark, { name = "RopePost", tag = "RopePost" })
+		local postB = Build.onGround(f, Vector3.new(1, 5, 1), center + tan * (W / 2 + 2) + n * 2, C.WoodDark, { name = "RopePost", tag = "RopePost" })
+		for _, post in { postA, postB } do
+			Build.part(f, Vector3.new(1.2, 0.8, 1.2), CFrame.new(post.Position + Vector3.new(0, 2.9, 0)), C.Orange, { name = "PostTop", neon = true })
+		end
+		local hang = Vector3.new(0, 3, 0)
+		Tools.registerRope(postA, postB, center - tan * (W / 2 + 1) + n * 2 + hang, center + tan * (W / 2 + 1) + n * 2 + hang)
+		Build.sign(f, center - tan * (W / 2 + 7) - n * (w / 2 - 4), -tan, "ROPE CROSSING\nEquip ROPE, click the post, then press E to cross.", 9, 3.4)
+	end
+end
+
+---------------------------------------------------------------------------
+-- barriers: stop you walking the short way round (and hide the secrets)
+---------------------------------------------------------------------------
+local function buildBarrier(k: number)
+	local f = Build.folder(world, "Barrier" .. k)
+	local rng = Random.new(77 + k)
+	local t = Layout.A(k) - 0.045
+	local j, u, n, tan = Layout.frame(t)
+	local inner, outer = Layout.inner(k), Layout.outer(k)
+	local s = u * Layout.mid(k)
+	local y = Config.H(k)
+	local depth = outer + 1 - inner
+	local mid = (inner + outer + 1) / 2
+	local base = Layout.strip(k, j, s, mid)
+	local size = if math.abs(n.X) > 0.5 then Vector3.new(depth, 22, 6) else Vector3.new(6, 22, depth)
+	local col = Mountain.rockColor(k + 1)
+	Build.onGround(f, size, base, col, { name = "Barrier", studSides = true })
+	for _ = 1, 5 do
+		local r = rng:NextNumber(inner + 2, outer - 2)
+		local chunk = Vector3.new(rng:NextNumber(3, 6), rng:NextNumber(2, 6), rng:NextNumber(3, 6))
+		Build.onGround(f, chunk, Layout.strip(k, j, s + rng:NextNumber(-1, 1), r, 22), col:Lerp(C.RockDark, 0.3), { studSides = true })
+	end
+	Build.sign(f, Layout.strip(k, j, s + 6, inner + 3), tan, "NOPE.\nThe mountain is the OTHER way.", 7, 3)
+	Build.sign(f, Layout.strip(k, j, s - 6, inner + 3), -tan, "You found the back of a rock.\nAchievement unlocked: CURIOSITY", 7, 3.4)
+end
+
+---------------------------------------------------------------------------
+-- camps & pickups
+---------------------------------------------------------------------------
+local function buildCamp(k: number, name: string)
+	local f = Build.folder(world, "Camp" .. k)
+	local t = Layout.A(k) + 0.06
+	local c, n, tan = Layout.point(k, t, Layout.mid(k))
+	campfire(f, c, 16)
+	Build.tent(f, CFrame.lookAt(c + tan * 9, c), FLAG_COLORS[(k % #FLAG_COLORS) + 1])
+	dave(f, c - tan * 5 + n * 3, tan)
+	cocoa(f, c - n * 4 + tan * 4)
+	local alt = Config.altitude(Config.H(k))
+	Build.sign(f, c - tan * 11 - n * 2, -tan, string.format("%s\n%d m\nFire = warm. Cocoa = warmer.", name:upper(), alt), 8, 3.6)
+end
+
+local function buildPickup(k: number, tool: string)
+	local f = Build.folder(world, "Pickup" .. k)
+	local t = Layout.A(k) + 0.1
+	local c, n, tan = Layout.point(k, t, Layout.mid(k) - 1)
+	local blurb = if tool == "Rope" then "Click near rope posts to string a rope over gaps."
+		elseif tool == "Ice Axe" then "Walk into BLUE ICE while holding it to climb."
+		else "Click near orange flags."
+	pickup(f, c, -tan, tool, blurb)
+	local _ = n
+end
+
+---------------------------------------------------------------------------
+-- funny signs along the way
+---------------------------------------------------------------------------
+local TRAIL_SIGNS: { [number]: { string } } = {
+	[0] = { "KHUMBU ICEFALL\nLadders go over crevasses. You go over ladders.", "Is it cold or is it just you?\n(It's cold.)" },
+	[1] = { "Oxygen: not included.\nBatteries: not included.\nYou: included." },
+	[2] = { "WESTERN CWM\nPronounced 'koom'.\nNobody knows why.", "Halfway! (Not really.)" },
+	[3] = { "CAUTION: YETI CROSSING\n(allegedly)" },
+	[4] = { "LHOTSE FACE\nIt's a face. It's very steep. It's not smiling." },
+	[5] = { "YELLOW BAND\nThe rocks are yellow. Please don't ask why." },
+	[6] = { "Almost there!\nYour legs have filed a complaint." },
+	[7] = { "THE BALCONY\nGreat view. No railings. Good luck!" },
+	[8] = { "THE STEP\nOne small step for man.\nOne big ladder for you." },
+}
+
+local function buildTrailSigns(k: number)
+	local list = TRAIL_SIGNS[k]
+	if not list then
+		return
+	end
+	local f = Build.folder(world, "Signs" .. k)
+	for i, text in list do
+		local t = Layout.A(k) + 0.2 + (i - 1) * 0.4
+		local p, _, tan = Layout.point(k, t, Layout.outer(k) - 3)
+		Build.sign(f, p, -tan, text, 8, 3.6)
+	end
+end
+
+---------------------------------------------------------------------------
+-- summit
+---------------------------------------------------------------------------
+local function buildSummit()
+	local f = Build.folder(world, "Summit")
+	local y = Config.SUMMIT_Y
+	local c = Vector3.new(0, y, 0)
+	Progress.setSummitCenter(c)
+
+	-- the arrival point from The Step ladder
+	local B = Layout.B(Config.LAST_TERRACE)
+	local _, _, n, tan = Layout.frame(B)
+	local arrive = c + n * (Config.R[Config.SUMMIT_BLOCK] - 4)
+	Progress.registerCheckpoint(10, CFrame.lookAt(arrive, c), nil)
+
+	-- flag
+	Build.onGround(f, Vector3.new(0.8, 18, 0.8), c, C.Metal, { name = "SummitPole" })
+	local flag = Build.part(f, Vector3.new(0.3, 4, 7), CFrame.new(c + Vector3.new(0, 16, 3.6)), C.Red, { name = "SummitFlag", neon = true })
+	Build.label(flag, "YOU MADE IT", Enum.NormalId.Right)
+	Build.label(flag, "YOU MADE IT", Enum.NormalId.Left)
+	for _, corner in { Vector3.new(14, 0, 14), Vector3.new(-14, 0, 14), Vector3.new(14, 0, -14), Vector3.new(-14, 0, -14) } do
+		Build.onGround(f, Vector3.new(0.4, 4, 0.4), c + corner, C.WoodDark)
+		prayerFlags(f, c + Vector3.new(0, 14, 0), c + corner + Vector3.new(0, 4, 0))
+	end
+
+	Build.sign(f, c - n * 6 + tan * 6, n, "TOP OF THE WORLD\n8,849 m\nPlease do not jump.\n(You can't.)", 10, 5)
+	Build.sign(f, c - n * 6 - tan * 6, n, "Summit Selfie Spot\nSay 'Frostbite!'", 7, 3)
+
+	-- tiny summit snowman for scale
+	Build.part(f, Vector3.new(3, 3, 3), CFrame.new(c + Vector3.new(-9, 1.5, -9)), C.Snow, { shape = Enum.PartType.Ball })
+	Build.part(f, Vector3.new(2.2, 2.2, 2.2), CFrame.new(c + Vector3.new(-9, 3.8, -9)), C.Snow, { shape = Enum.PartType.Ball })
+
+	-- summit zone
+	local zone = Build.onGround(f, Vector3.new(30, 12, 30), c, C.White, { name = "SummitZone", transparency = 1, collide = false, touch = true })
+	zone.Touched:Connect(function(hit)
+		local model = hit:FindFirstAncestorOfClass("Model")
+		local player = model and game:GetService("Players"):GetPlayerFromCharacter(model)
+		if player then
+			Progress.setCheckpoint(player, 10)
+			Progress.summit(player)
+		end
+	end)
+
+	-- the express sled back to base camp
+	local sled = Build.model(f, "EmergencySled")
+	local sp = c + tan * 9 - n * 2
+	local deck = Build.onGround(sled, Vector3.new(3, 0.6, 6), sp, C.Red, { name = "Sled" })
+	Build.onGround(sled, Vector3.new(0.3, 0.4, 6.6), sp + Vector3.new(1.4, -0.1, 0), C.Metal)
+	Build.onGround(sled, Vector3.new(0.3, 0.4, 6.6), sp + Vector3.new(-1.4, -0.1, 0), C.Metal)
+	Build.sign(sled, sp + Vector3.new(0, 0, 4.5), -n, "EMERGENCY SLED\nto Base Camp\n(brakes not included)", 6, 3)
+	local pp = Build.prompt(deck, "Sled Down!", "Emergency Sled", 10)
+	pp.Triggered:Connect(function(player)
+		Progress.sledDown(player)
+	end)
+
+	-- Summit Dave has been waiting
+	dave(f, c + n * 5 - tan * 8, -tan, "Summit Dave")
+
+	-- a small heater: you've earned it
+	campfire(f, c - tan * 9 + n * 6, 12)
+end
+
+---------------------------------------------------------------------------
+
+function Features.build(parent: Instance)
+	world = parent
+	buildBaseCamp()
+	for k = -1, Config.LAST_TERRACE do
+		buildAscent(k)
+	end
+	for k = 0, Config.LAST_TERRACE do
+		buildCrevasse(k)
+		buildBarrier(k)
+		buildTrailSigns(k)
+		local camp = Config.CAMPS[k]
+		if camp then
+			buildCamp(k, camp)
+		end
+		local tool = Config.PICKUPS[k]
+		if tool then
+			buildPickup(k, tool)
+		end
+	end
+	buildSummit()
+
+	-- tag-based lookups used by the client (ice walls) need nothing else here
+	local _ = CollectionService
+end
+
+return Features
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">Layout</string>
+          <string name="Source"><![CDATA[-- Layout: geometry of the stepped mountain.
+--
+-- Positions on a terrace are described by a perimeter parameter t in [0,1)
+-- going around the square mountain. t = 0, .25, .5, .75 are the middles of the
+-- +X, +Z, -X, -Z faces; corners are at .125, .375, .625, .875.
+--
+-- On every terrace you ARRIVE at A(k) and CLIMB UP at B(k) = A(k) + 0.75, so
+-- the trail wraps three quarters of the way around. The last quarter, past
+-- B(k), is a dead end around a corner: that is where the secrets hide.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local Layout = {}
+
+local NORMALS = { Vector3.new(1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(-1, 0, 0), Vector3.new(0, 0, -1) }
+local TANGENTS = { Vector3.new(0, 0, 1), Vector3.new(-1, 0, 0), Vector3.new(0, 0, -1), Vector3.new(1, 0, 0) }
+
+-- side index j (0..3), u in [-1,1) along that side, outward normal, path direction
+function Layout.frame(t: number): (number, number, Vector3, Vector3)
+	t = t % 1
+	local j = math.floor((t + 0.125) / 0.25)
+	if j >= 4 then
+		j = 0
+		t -= 1
+	end
+	local u = (t - j * 0.25) / 0.125
+	return j, u, NORMALS[j + 1], TANGENTS[j + 1]
+end
+
+function Layout.side(j: number): (Vector3, Vector3)
+	return NORMALS[j + 1], TANGENTS[j + 1]
+end
+
+function Layout.inner(k: number): number
+	if k < 0 then
+		return Config.R[0]
+	end
+	return Config.R[k + 1]
+end
+
+function Layout.outer(k: number): number
+	if k < 0 then
+		return Config.GROUND_HALF
+	end
+	return Config.R[k]
+end
+
+function Layout.mid(k: number): number
+	if k < 0 then
+		return Config.R[0] + 40
+	end
+	return (Layout.inner(k) + Layout.outer(k)) / 2
+end
+
+function Layout.width(k: number): number
+	return Layout.outer(k) - Layout.inner(k)
+end
+
+function Layout.A(k: number): number
+	return (0.75 * k) % 1
+end
+
+function Layout.B(k: number): number
+	return (0.75 * (k + 1)) % 1
+end
+
+-- Ramp length (along the cliff) for a ramp ascent from terrace k.
+function Layout.rampLength(k: number): number
+	return math.min(64, Layout.inner(k) - 4)
+end
+
+-- World point on terrace k's walking surface at perimeter t, `radial` studs
+-- from the center (measured along the face normal), raised by yOff.
+function Layout.point(k: number, t: number, radial: number, yOff: number?): (Vector3, Vector3, Vector3)
+	local _, u, n, tan = Layout.frame(t)
+	local p = n * radial + tan * (u * radial)
+	return Vector3.new(p.X, Config.H(k) + (yOff or 0), p.Z), n, tan
+end
+
+-- Same but with an explicit tangent offset s along side j (straight lines).
+function Layout.strip(k: number, j: number, s: number, radial: number, yOff: number?): Vector3
+	local n, tan = Layout.side(j)
+	local p = n * radial + tan * s
+	return Vector3.new(p.X, Config.H(k) + (yOff or 0), p.Z)
+end
+
+local function circDist(a: number, b: number): number
+	return math.abs(((a - b + 0.5) % 1) - 0.5)
+end
+Layout.circDist = circDist
+
+-- Is perimeter position t on terrace k free for random decoration?
+function Layout.isClear(k: number, t: number): boolean
+	local A, B = Layout.A(k), Layout.B(k)
+	if circDist(t, A) < 0.04 then
+		return false -- arrival + checkpoint
+	end
+	if circDist(t, B) < 0.03 then
+		return false -- ascent
+	end
+	local ascent = Config.ASCENT[k]
+	if ascent == "ramp" then
+		local span = Layout.rampLength(k) / Layout.inner(k) * 0.125
+		local d = (B - t) % 1
+		if d < span + 0.02 then
+			return false
+		end
+	end
+	if circDist(t, A + 0.5) < 0.04 then
+		return false -- crevasse
+	end
+	if circDist(t, A + 0.07) < 0.05 then
+		return false -- camp / pickup
+	end
+	local past = (t - B) % 1
+	if past > 0.03 and past < 0.235 then
+		return false -- secret zone + barrier
+	end
+	return true
+end
+
+return Layout
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">LightingSetup</string>
+          <string name="Source"><![CDATA[-- LightingSetup: the look of the game, using the exact values from your
+-- Studio screenshots (Lighting, Atmosphere, Clouds, Sky, Bloom,
+-- ColorCorrection, SunRays).
+
+local Lighting = game:GetService("Lighting")
+
+local LightingSetup = {}
+
+-- Your screenshot used a "Realistic Skybox" whose asset ids were cut off
+-- (they start with http://www.roblox.com/asset/?id=9145...). Paste the full
+-- ids here to use it; leave them empty for Roblox's default clear sky.
+local SKYBOX = {
+	SkyboxBk = "",
+	SkyboxDn = "",
+	SkyboxFt = "",
+	SkyboxLf = "",
+	SkyboxRt = "",
+	SkyboxUp = "",
+}
+
+local function set(obj: Instance, props: { [string]: any })
+	for k, v in props do
+		local ok, err = pcall(function()
+			(obj :: any)[k] = v
+		end)
+		if not ok then
+			warn(("[Everest] couldn't set %s.%s: %s"):format(obj.ClassName, k, tostring(err)))
+		end
+	end
+end
+
+local function getOrMake(parent: Instance, class: string, name: string): Instance
+	local existing = parent:FindFirstChildOfClass(class)
+	if existing then
+		return existing
+	end
+	local i = Instance.new(class)
+	i.Name = name
+	i.Parent = parent
+	return i
+end
+
+function LightingSetup.apply()
+	set(Lighting, {
+		Ambient = Color3.fromRGB(0, 0, 0),
+		Brightness = 3.2,
+		ColorShift_Bottom = Color3.fromRGB(78, 88, 105),
+		ColorShift_Top = Color3.fromRGB(255, 244, 224),
+		EnvironmentDiffuseScale = 0.666,
+		EnvironmentSpecularScale = 0.666,
+		GlobalShadows = true,
+		OutdoorAmbient = Color3.fromRGB(115, 125, 142),
+		ShadowSoftness = 0.11,
+		ClockTime = 9.3,
+		GeographicLatitude = 92.048,
+		ExposureCompensation = 0,
+	})
+	-- Newer properties; pcall'd inside set() in case your Studio version lacks them.
+	pcall(function()
+		(Lighting :: any).LightingStyle = (Enum :: any).LightingStyle.Realistic
+	end)
+	pcall(function()
+		(Lighting :: any).PrioritizeLightingQuality = true
+	end)
+
+	set(getOrMake(Lighting, "Atmosphere", "Atmosphere"), {
+		Density = 0.526,
+		Offset = 0.25,
+		Color = Color3.fromRGB(199, 212, 228),
+		Decay = Color3.fromRGB(104, 124, 152),
+		Glare = 0,
+		Haze = 0,
+	})
+
+	set(getOrMake(workspace.Terrain, "Clouds", "Clouds"), {
+		Cover = 0.711,
+		Density = 0.137,
+		Color = Color3.fromRGB(255, 255, 255),
+		Enabled = true,
+	})
+
+	local sky = getOrMake(Lighting, "Sky", "Realistic Skybox")
+	set(sky, {
+		CelestialBodiesShown = true,
+		MoonAngularSize = 5,
+		StarCount = 1500,
+		SunAngularSize = 1,
+		SkyboxOrientation = Vector3.zero,
+	})
+	for prop, id in SKYBOX do
+		if id ~= "" then
+			set(sky, { [prop] = id })
+		end
+	end
+
+	set(getOrMake(Lighting, "BloomEffect", "Bloom"), {
+		Enabled = true,
+		Intensity = 0.42,
+		Size = 24,
+		Threshold = 1.35,
+	})
+
+	set(getOrMake(Lighting, "ColorCorrectionEffect", "ColorCorrection"), {
+		Enabled = true,
+		Brightness = 0.02,
+		Contrast = 0.14,
+		Saturation = -0.06,
+		TintColor = Color3.fromRGB(255, 250, 244),
+	})
+
+	set(getOrMake(Lighting, "SunRaysEffect", "SunRays"), {
+		Enabled = true,
+		Intensity = 0.08,
+		Spread = 0.65,
+	})
+end
+
+return LightingSetup
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="12">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[-- EVEREST: NO JUMPING ALLOWED
+-- Server entry point. Builds the whole mountain from studded parts at
+-- startup, then runs weather, cold, cryptids and progress.
+
+local StarterPlayer = game:GetService("StarterPlayer")
+local Players = game:GetService("Players")
+
+-- No jumping for anyone, ever.
+StarterPlayer.CharacterUseJumpPower = true
+StarterPlayer.CharacterJumpPower = 0
+StarterPlayer.CharacterJumpHeight = 0
+StarterPlayer.AutoJumpEnabled = false
+-- Hold spawning until the mountain exists (otherwise you'd spawn inside it).
+Players.CharacterAutoLoads = false
+
+local modules = script.Parent
+local LightingSetup = require(modules.LightingSetup)
+local Weather = require(modules.Weather)
+local Progress = require(modules.Progress)
+local Tools = require(modules.Tools)
+local Mountain = require(modules.Mountain)
+local Features = require(modules.Features)
+local EasterEggs = require(modules.EasterEggs)
+local Cold = require(modules.Cold)
+local Cryptids = require(modules.Cryptids)
+
+LightingSetup.apply()
+Weather.start()
+Progress.init()
+Tools.init()
+
+local world = workspace:FindFirstChild("Everest") or Instance.new("Folder")
+world.Name = "Everest"
+world:ClearAllChildren()
+world.Parent = workspace
+
+-- remove the default baseplate if the place still has one
+local baseplate = workspace:FindFirstChild("Baseplate")
+if baseplate then
+	baseplate:Destroy()
+end
+for _, child in workspace:GetChildren() do
+	if child:IsA("SpawnLocation") then
+		child:Destroy()
+	end
+end
+
+local t0 = os.clock()
+Mountain.build(world)
+Features.build(world)
+EasterEggs.build(world)
+print(("[Everest] mountain built in %.2fs (%d parts)"):format(os.clock() - t0, #world:GetDescendants()))
+workspace:SetAttribute("EverestReady", true)
+
+Players.CharacterAutoLoads = true
+for _, p in Players:GetPlayers() do
+	if not p.Character then
+		task.spawn(function()
+			p:LoadCharacter()
+		end)
+	end
+end
+
+Cold.start()
+Cryptids.start()
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
+          <string name="Name">Mountain</string>
+          <string name="Source"><![CDATA[-- Mountain: builds the studded mountain itself — ground, cliff blocks,
+-- terrace snow slabs (with crevasse gaps), rocky cliff faces and rough
+-- (but never jump-required) terrain on top.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Build = require(script.Parent.Build)
+local Layout = require(script.Parent.Layout)
+
+local C = Build.Colors
+local Mountain = {}
+
+-- Secret spots on the ground that need a hole in the ground part.
+Mountain.LAKE_MIN = Vector3.new(325, 0, 260)
+Mountain.LAKE_MAX = Vector3.new(395, 0, 340)
+Mountain.SOCKS = Vector3.new(450, 0, -330)
+Mountain.BASE_CAMP = Vector3.new(320, 0, -60)
+
+local function rockColor(k: number): Color3
+	if k <= 1 then
+		return C.Rock
+	elseif k <= 4 then
+		return C.RockLight
+	elseif k <= 6 then
+		return C.Yellow
+	end
+	return C.RockDark
+end
+Mountain.rockColor = rockColor
+
+local function box(parent: Instance, minV: Vector3, maxV: Vector3, color: Color3, opts: Build.PartOpts?): BasePart
+	local size = maxV - minV
+	return Build.part(parent, size, CFrame.new((minV + maxV) / 2), color, opts)
+end
+
+local function buildGround(world: Instance)
+	local g = Build.folder(world, "Ground")
+	local G = Config.GROUND_HALF
+	local lo, hi = Mountain.LAKE_MIN, Mountain.LAKE_MAX
+	local y0, y1 = -12, 0
+	local opts = { name = "Ground" }
+	box(g, Vector3.new(-G, y0, -G), Vector3.new(lo.X, y1, G), C.Snow, opts)
+	box(g, Vector3.new(hi.X, y0, -G), Vector3.new(G, y1, G), C.Snow, opts)
+	box(g, Vector3.new(lo.X, y0, -G), Vector3.new(hi.X, y1, lo.Z), C.Snow, opts)
+	box(g, Vector3.new(lo.X, y0, hi.Z), Vector3.new(hi.X, y1, G), C.Snow, opts)
+	-- the bottom of Lake Brr's basin
+	box(g, Vector3.new(lo.X, y0 - 2, lo.Z), Vector3.new(hi.X, y0, hi.Z), C.Abyss, { name = "LakeBed" })
+
+	-- invisible walls at the edge of the world
+	local wallOpts = { transparency = 1, name = "WorldEdge", smooth = true }
+	box(g, Vector3.new(-G - 2, -12, -G), Vector3.new(-G, 400, G), C.White, wallOpts)
+	box(g, Vector3.new(G, -12, -G), Vector3.new(G + 2, 400, G), C.White, wallOpts)
+	box(g, Vector3.new(-G, -12, -G - 2), Vector3.new(G, 400, -G), C.White, wallOpts)
+	box(g, Vector3.new(-G, -12, G), Vector3.new(G, 400, G + 2), C.White, wallOpts)
+end
+
+local function buildBlocks(world: Instance)
+	local f = Build.folder(world, "Cliffs")
+	for k = 0, Config.SUMMIT_BLOCK do
+		local R = Config.R[k]
+		local bottom = if k == 0 then -10 else Config.H(k - 1) - Config.SLAB
+		local top = if k == Config.SUMMIT_BLOCK then Config.H(k) else Config.H(k) - Config.SLAB
+		local p = box(f, Vector3.new(-R, bottom, -R), Vector3.new(R, top, R), rockColor(k), { name = "Block" .. k, studSides = true })
+		if k == Config.SUMMIT_BLOCK then
+			p.Color = C.Snow
+		end
+	end
+end
+
+-- Snow slabs: the walkable top of each terrace, cut where crevasses are.
+local function buildSlabs(world: Instance)
+	local f = Build.folder(world, "Terraces")
+	for k = 0, Config.LAST_TERRACE do
+		local inner, outer = Layout.inner(k), Layout.outer(k)
+		local w = outer - inner
+		local yTop = Config.H(k)
+		local gapSide, gapLo, gapHi = -1, 0, 0
+		if Config.CREVASSE[k] then
+			gapSide = Layout.frame(Layout.A(k) + 0.5)
+			gapLo, gapHi = -Config.CREVASSE_WIDTH / 2, Config.CREVASSE_WIDTH / 2
+		end
+		for j = 0, 3 do
+			local n, tan = Layout.side(j)
+			local range = if j % 2 == 0 then outer else inner
+			local pieces = { { -range, range } }
+			if j == gapSide then
+				pieces = { { -range, gapLo }, { gapHi, range } }
+			end
+			for _, pr in pieces do
+				local a, b = pr[1], pr[2]
+				local len = b - a
+				local center = n * ((inner + outer) / 2) + tan * ((a + b) / 2)
+				local size = if math.abs(n.X) > 0.5 then Vector3.new(w, Config.SLAB, len) else Vector3.new(len, Config.SLAB, w)
+				local p = Build.part(f, size, CFrame.new(center.X, yTop - Config.SLAB / 2, center.Z), C.Snow, { name = "Terrace" .. k, studSides = true })
+				p:SetAttribute("Terrace", k)
+			end
+		end
+	end
+end
+
+-- Rocky chunks sticking out of every cliff face so walls look rough.
+-- They always start well above the walkway so they never form stairs.
+local function buildCliffFaces(world: Instance)
+	local f = Build.folder(world, "CliffRocks")
+	for k = 0, Config.SUMMIT_BLOCK do
+		local rng = Random.new(500 + k)
+		local R = Config.R[k]
+		local below = k - 1 -- terrace this cliff rises from
+		local yBase = Config.H(below)
+		local yTop = Config.H(k)
+		local col = rockColor(k)
+		for j = 0, 3 do
+			local n, tan = Layout.side(j)
+			local count = math.floor(2 * R / 9)
+			for _ = 1, count do
+				local s = rng:NextNumber(-R + 3, R - 3)
+				local t = j * 0.25 + (s / R) * 0.125
+				if below >= 0 and not Layout.isClear(below, t) then
+					continue
+				end
+				if below < 0 and Layout.circDist(t, Layout.B(-1)) < 0.05 then
+					continue
+				end
+				local h = rng:NextNumber(3, 8)
+				local y = rng:NextNumber(yBase + 6, math.max(yBase + 6, yTop - 2 - h / 2))
+				local depth = rng:NextNumber(1.5, 4)
+				local wid = rng:NextNumber(3, 8)
+				local center = n * (R + depth / 2 - 0.5) + tan * s
+				local size = if math.abs(n.X) > 0.5 then Vector3.new(depth, h, wid) else Vector3.new(wid, h, depth)
+				local shade = col:Lerp(C.RockDark, rng:NextNumber(0, 0.35))
+				Build.part(f, size, CFrame.new(center.X, y, center.Z), shade, { name = "Rock", studSides = true })
+				if rng:NextNumber() < 0.6 then
+					local cap = Vector3.new(size.X + 0.2, 0.6, size.Z + 0.2)
+					Build.part(f, cap, CFrame.new(center.X, y + h / 2 + 0.3, center.Z), C.Snow, { name = "SnowCap" })
+				end
+			end
+		end
+	end
+end
+
+local function snowColor(rng: Random): Color3
+	return C.Snow:Lerp(C.SnowShade, rng:NextNumber())
+end
+
+-- Rough terrain on a terrace: low bumps (<= 1 stud: walk right over them),
+-- gentle snow drifts, and boulders you walk around.
+local function decorateTerrace(world: Instance, k: number)
+	local f = Build.folder(world, "Decor" .. k)
+	local rng = Random.new(1000 + k)
+	local inner, outer = Layout.inner(k), Layout.outer(k)
+	local w = outer - inner
+	local perim = 8 * Layout.mid(k)
+
+	local function spot(margin: number): (Vector3?, number)
+		for _ = 1, 6 do
+			local t = rng:NextNumber()
+			if Layout.isClear(k, t) then
+				local r = rng:NextNumber(inner + margin, outer - margin)
+				return (Layout.point(k, t, r)), t
+			end
+		end
+		return nil, 0
+	end
+
+	for _ = 1, math.floor(perim / 18) do
+		local p = spot(3)
+		if p then
+			local size = Vector3.new(rng:NextInteger(3, 8), rng:NextNumber(0.4, 1), rng:NextInteger(3, 8))
+			Build.onGround(f, size, p, snowColor(rng), { name = "Bump" })
+		end
+	end
+
+	for _ = 1, math.floor(perim / 40) do
+		local p, t = spot(5)
+		if p then
+			local _, _, _, tan = Layout.frame(t)
+			local dir = if rng:NextNumber() < 0.5 then tan else -tan
+			local h = rng:NextNumber(0.8, 1.2)
+			local len = rng:NextNumber(5, 9)
+			local cf = CFrame.lookAt(p + Vector3.new(0, h / 2, 0), p + Vector3.new(0, h / 2, 0) + dir)
+			Build.part(f, Vector3.new(rng:NextNumber(4, 8), h, len), cf, C.Snow, { class = "WedgePart", name = "Drift" })
+		end
+	end
+
+	if w >= 18 then
+		for _ = 1, math.floor(perim / 70) do
+			local t = rng:NextNumber()
+			if Layout.isClear(k, t) then
+				local size = rng:NextNumber(4, math.min(9, w * 0.3))
+				local r = outer - size / 2 - rng:NextNumber(0.5, 2)
+				local p = Layout.point(k, t, r)
+				local h = rng:NextNumber(4, 10)
+				local col = rockColor(k):Lerp(C.RockDark, rng:NextNumber(0, 0.4))
+				Build.onGround(f, Vector3.new(size, h, size), p, col, { name = "Boulder", studSides = true })
+				Build.onGround(f, Vector3.new(size + 0.2, 0.6, size + 0.2), p + Vector3.new(0, h, 0), C.Snow, { name = "SnowCap" })
+			end
+		end
+	end
+
+	if k == 0 then
+		-- Khumbu Icefall: jagged ice towers (seracs) along the edges
+		for _ = 1, math.floor(perim / 30) do
+			local t = rng:NextNumber()
+			if Layout.isClear(k, t) then
+				local nearWall = rng:NextNumber() < 0.5
+				local wid = rng:NextNumber(1.5, 4)
+				local r = if nearWall then inner + wid / 2 + 0.5 else outer - wid / 2 - 0.5
+				local p = Layout.point(k, t, r)
+				local h = rng:NextNumber(5, 16)
+				local col = C.Ice:Lerp(C.IceDeep, rng:NextNumber())
+				Build.onGround(f, Vector3.new(wid, h, wid), p, col, { name = "Serac", transparency = 0.15, reflectance = 0.1 }, rng:NextNumber(0, 1))
+			end
+		end
+	end
+
+	if k <= 1 then
+		for _ = 1, math.floor(perim / 90) do
+			local t = rng:NextNumber()
+			if Layout.isClear(k, t) then
+				Build.pine(f, Layout.point(k, t, outer - 4), rng:NextNumber(0.7, 1.1), rng)
+			end
+		end
+	end
+end
+
+local function decorateGround(world: Instance)
+	local f = Build.folder(world, "GroundDecor")
+	local rng = Random.new(7)
+	local G = Config.GROUND_HALF - 10
+	local R0 = Config.R[0] + 14
+	local bc = Mountain.BASE_CAMP
+	local lo, hi = Mountain.LAKE_MIN, Mountain.LAKE_MAX
+
+	local function blocked(p: Vector3, pad: number): boolean
+		if math.abs(p.X) < R0 + pad and math.abs(p.Z) < R0 + pad then
+			return true
+		end
+		if p.X > bc.X - 70 and p.X < bc.X + 70 and p.Z > bc.Z - 90 and p.Z < bc.Z + 90 then
+			return true -- base camp + the walk to the first ramp
+		end
+		if p.X > lo.X - 6 - pad and p.X < hi.X + 6 + pad and p.Z > lo.Z - 6 - pad and p.Z < hi.Z + 6 + pad then
+			return true
+		end
+		if (p - Mountain.SOCKS).Magnitude < 22 + pad then
+			return true
+		end
+		return false
+	end
+
+	local function randomPoint(): Vector3
+		return Vector3.new(rng:NextNumber(-G, G), 0, rng:NextNumber(-G, G))
+	end
+
+	for _ = 1, 320 do
+		local p = randomPoint()
+		if not blocked(p, 6) then
+			Build.pine(f, p, rng:NextNumber(0.8, 1.6), rng)
+		end
+	end
+	-- extra-thick forest hiding Lake Brr and the Lost Sock Dimension
+	for _, c in { (lo + hi) / 2, Mountain.SOCKS } do
+		for _ = 1, 45 do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local d = rng:NextNumber(45, 80)
+			local p = c + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+			if not blocked(p, 4) and math.abs(p.X) < G and math.abs(p.Z) < G then
+				Build.pine(f, p, rng:NextNumber(1, 1.6), rng)
+			end
+		end
+	end
+	for _ = 1, 260 do
+		local p = randomPoint()
+		if not blocked(p, 0) then
+			local size = Vector3.new(rng:NextInteger(3, 9), rng:NextNumber(0.4, 1), rng:NextInteger(3, 9))
+			Build.onGround(f, size, p, snowColor(rng), { name = "Bump" })
+		end
+	end
+	for _ = 1, 80 do
+		local p = randomPoint()
+		if not blocked(p, 8) then
+			local s = rng:NextNumber(4, 14)
+			local h = rng:NextNumber(4, 12)
+			local col = C.Rock:Lerp(C.RockDark, rng:NextNumber(0, 0.5))
+			local yaw = rng:NextNumber(0, 1.5)
+			local d = s * rng:NextNumber(0.7, 1.3)
+			Build.onGround(f, Vector3.new(s, h, d), p, col, { name = "Boulder", studSides = true }, yaw)
+			Build.onGround(f, Vector3.new(s + 0.2, 0.6, d + 0.2), p + Vector3.new(0, h, 0), C.Snow, { name = "SnowCap" }, yaw)
+		end
+	end
+end
+
+function Mountain.build(world: Instance)
+	buildGround(world)
+	buildBlocks(world)
+	buildSlabs(world)
+	buildCliffFaces(world)
+	for k = 0, Config.LAST_TERRACE do
+		decorateTerrace(world, k)
+	end
+	decorateGround(world)
+end
+
+return Mountain
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
+        <Properties>
+          <string name="Name">Net</string>
+          <string name="Source"><![CDATA[-- Net: the game's RemoteEvents. Only SledDown goes client -> server, and the
+-- server validates it. Everything else is server -> client.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = {}
+
+local folder = Instance.new("Folder")
+folder.Name = "EverestRemotes"
+
+local function remote(name: string): RemoteEvent
+	local r = Instance.new("RemoteEvent")
+	r.Name = name
+	r.Parent = folder
+	return r
+end
+
+Net.Notify = remote("Notify") -- (kind, title, text)
+Net.Traverse = remote("Traverse") -- (fromPos, toPos)
+Net.Summit = remote("Summit") -- (seconds, summits, secrets, best)
+Net.SledDown = remote("SledDown") -- client asks for the summit sled ride
+
+folder.Parent = ReplicatedStorage
+
+-- kind: "toast" | "danger" | "secret" | "clue" | "checkpoint" | "weather" | "dave"
+function Net.notify(player: Player, kind: string, title: string, text: string?)
+	Net.Notify:FireClient(player, kind, title, text or "")
+end
+
+function Net.notifyAll(kind: string, title: string, text: string?)
+	Net.Notify:FireAllClients(kind, title, text or "")
+end
+
+return Net
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="15">
+        <Properties>
+          <string name="Name">Progress</string>
+          <string name="Source"><![CDATA[-- Progress: checkpoints, crevasse hazards, secrets, Yeti clues, summits,
+-- leaderstats and saving.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Net = require(script.Parent.Net)
+
+local Progress = {}
+
+type Data = {
+	summits: number,
+	bestTime: number?,
+	secrets: { [string]: boolean },
+	clues: { [string]: boolean },
+	checkpoint: number,
+	startTime: number,
+	summitedThisRun: boolean,
+	loaded: boolean,
+}
+
+local data: { [Player]: Data } = {}
+local checkpoints: { [number]: CFrame } = {}
+local summitCenter = Vector3.zero
+
+local SECRET_IDS: { [string]: any } = {}
+for _, s in Config.SECRETS do
+	SECRET_IDS[s.id] = s
+end
+local CLUE_IDS: { [string]: any } = {}
+for _, c in Config.YETI_CLUES do
+	CLUE_IDS[c.id] = c
+end
+
+---------------------------------------------------------------------------
+-- Saving (fails gracefully in Studio when API access is off)
+---------------------------------------------------------------------------
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore("EverestClimb_v1")
+	end)
+	if ok then
+		store = result
+	else
+		warn("[Everest] DataStore unavailable, progress won't save:", result)
+	end
+end
+
+local function withRetry<T>(fn: () -> T): (boolean, T?)
+	for attempt = 1, 3 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn("[Everest] DataStore attempt", attempt, "failed:", result)
+		task.wait(attempt * 1.5)
+	end
+	return false, nil
+end
+
+local function countKeys(t: { [string]: boolean }): number
+	local n = 0
+	for _ in t do
+		n += 1
+	end
+	return n
+end
+
+local function keysString(t: { [string]: boolean }): string
+	local list = {}
+	for k in t do
+		table.insert(list, k)
+	end
+	table.sort(list)
+	return table.concat(list, ",")
+end
+
+local function publish(player: Player)
+	local d = data[player]
+	if not d then
+		return
+	end
+	player:SetAttribute("Secrets", keysString(d.secrets))
+	player:SetAttribute("Clues", keysString(d.clues))
+	player:SetAttribute("SecretCount", countKeys(d.secrets))
+	player:SetAttribute("ClueCount", countKeys(d.clues))
+	player:SetAttribute("Summits", d.summits)
+	player:SetAttribute("BestTime", d.bestTime or 0)
+	player:SetAttribute("StartTime", d.startTime)
+	player:SetAttribute("Checkpoint", d.checkpoint)
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		(ls:FindFirstChild("Summits") :: IntValue).Value = d.summits;
+		(ls:FindFirstChild("Secrets") :: IntValue).Value = countKeys(d.secrets)
+	end
+end
+
+local function save(player: Player)
+	local d = data[player]
+	if not store or not d or not d.loaded then
+		return
+	end
+	local payload = {
+		v = 1,
+		summits = d.summits,
+		bestTime = d.bestTime,
+		secrets = d.secrets,
+		clues = d.clues,
+	}
+	local s = store :: DataStore
+	withRetry(function()
+		return s:UpdateAsync("p_" .. player.UserId, function()
+			return payload
+		end)
+	end)
+end
+
+local function load(player: Player)
+	local d = data[player]
+	if store then
+		local s = store :: DataStore
+		local ok, saved = withRetry(function()
+			return s:GetAsync("p_" .. player.UserId)
+		end)
+		if not ok then
+			-- don't overwrite real data with an empty profile
+			Net.notify(player, "danger", "Couldn't load your save", "Progress this session won't be saved. Sorry!")
+			return
+		end
+		if type(saved) == "table" then
+			d.summits = tonumber(saved.summits) or 0
+			d.bestTime = tonumber(saved.bestTime)
+			for id, v in (if type(saved.secrets) == "table" then saved.secrets else {}) do
+				if SECRET_IDS[id] and v then
+					d.secrets[id] = true
+				end
+			end
+			for id, v in (if type(saved.clues) == "table" then saved.clues else {}) do
+				if CLUE_IDS[id] and v then
+					d.clues[id] = true
+				end
+			end
+		end
+	end
+	d.loaded = true
+	publish(player)
+end
+
+---------------------------------------------------------------------------
+-- Checkpoints & hazards
+---------------------------------------------------------------------------
+local function playerFromPart(hit: BasePart): (Player?, Model?)
+	local model = hit:FindFirstAncestorOfClass("Model")
+	if not model then
+		return nil, nil
+	end
+	local player = Players:GetPlayerFromCharacter(model)
+	return player, model
+end
+
+function Progress.registerCheckpoint(index: number, cf: CFrame, pad: BasePart?)
+	checkpoints[index] = cf
+	if pad then
+		pad.Touched:Connect(function(hit)
+			local player = playerFromPart(hit)
+			if player then
+				Progress.setCheckpoint(player, index)
+			end
+		end)
+	end
+end
+
+function Progress.setSummitCenter(p: Vector3)
+	summitCenter = p
+end
+
+function Progress.setCheckpoint(player: Player, index: number)
+	local d = data[player]
+	if not d or index <= d.checkpoint then
+		return
+	end
+	d.checkpoint = index
+	player:SetAttribute("Checkpoint", index)
+	local zone = Config.ZONE_NAMES[index - 1] or "?"
+	local cf = checkpoints[index]
+	local alt = if cf then Config.altitude(cf.Position.Y) else 0
+	Net.notify(player, "checkpoint", "CHECKPOINT: " .. zone, string.format("%d m. If you freeze or fall, you'll come back here.", alt))
+end
+
+function Progress.teleportToCheckpoint(player: Player)
+	local d = data[player]
+	local char = player.Character
+	if not d or not char then
+		return
+	end
+	local cf = checkpoints[d.checkpoint] or checkpoints[0]
+	if cf then
+		char:PivotTo(cf + Vector3.new(0, 3.5, 0))
+		local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+end
+
+local hazardDebounce: { [Player]: number } = {}
+function Progress.registerHazard(part: BasePart)
+	part.Touched:Connect(function(hit)
+		local player = playerFromPart(hit)
+		if not player then
+			return
+		end
+		local now = os.clock()
+		if (hazardDebounce[player] or 0) > now then
+			return
+		end
+		hazardDebounce[player] = now + 2
+		Progress.teleportToCheckpoint(player)
+		local msgs = Config.CREVASSE_MESSAGES
+		Net.notify(player, "danger", "WHOOPS!", msgs[math.random(1, #msgs)])
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Secrets & clues
+---------------------------------------------------------------------------
+function Progress.findSecret(player: Player, id: string)
+	local d = data[player]
+	local s = SECRET_IDS[id]
+	if not d or not s then
+		return
+	end
+	local fresh = not d.secrets[id]
+	d.secrets[id] = true
+	publish(player)
+	local suffix = if fresh
+		then string.format("\n\n[NEW! Secrets found: %d/%d]", countKeys(d.secrets), #Config.SECRETS)
+		else "\n\n[Already found]"
+	Net.notify(player, "secret", s.title, s.text .. suffix)
+end
+
+function Progress.findClue(player: Player, id: string)
+	local d = data[player]
+	local c = CLUE_IDS[id]
+	if not d or not c then
+		return
+	end
+	d.clues[id] = true
+	publish(player)
+	local n = countKeys(d.clues)
+	local extra = if n >= #Config.YETI_CLUES
+		then "\n\nALL CLUES FOUND! The ice sealing the Yeti's cave at The Balcony has melted... for you."
+		else string.format("\n\n[Yeti clues: %d/%d]", n, #Config.YETI_CLUES)
+	Net.notify(player, "clue", c.title, c.text .. extra)
+end
+
+function Progress.clueCount(player: Player): number
+	local d = data[player]
+	return if d then countKeys(d.clues) else 0
+end
+
+---------------------------------------------------------------------------
+-- Summit!
+---------------------------------------------------------------------------
+function Progress.summit(player: Player)
+	local d = data[player]
+	if not d or d.summitedThisRun then
+		return
+	end
+	d.summitedThisRun = true
+	d.summits += 1
+	local seconds = os.time() - d.startTime
+	if not d.bestTime or seconds < d.bestTime then
+		d.bestTime = seconds
+	end
+	publish(player)
+	Net.Summit:FireClient(player, seconds, d.summits, countKeys(d.secrets), d.bestTime)
+	Net.notifyAll("toast", player.DisplayName .. " REACHED THE SUMMIT!", "Everybody act impressed.")
+	task.spawn(save, player)
+end
+
+local sledDebounce: { [Player]: number } = {}
+function Progress.sledDown(player: Player)
+	local d = data[player]
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not d or not root then
+		return
+	end
+	if (root.Position - summitCenter).Magnitude > 90 then
+		return -- only from the summit
+	end
+	local now = os.clock()
+	if (sledDebounce[player] or 0) > now then
+		return
+	end
+	sledDebounce[player] = now + 5
+	d.checkpoint = 0
+	d.summitedThisRun = false
+	d.startTime = os.time()
+	publish(player)
+	Progress.teleportToCheckpoint(player)
+	Net.notify(player, "toast", "WHEEEEEEEE!", "You sledded 3,485 meters in 4 seconds. Your butt is now a popsicle. Climb again for a faster time!")
+end
+
+---------------------------------------------------------------------------
+-- Players
+---------------------------------------------------------------------------
+local function onCharacter(player: Player, char: Model)
+	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+	if not hum then
+		return
+	end
+	hum.UseJumpPower = true
+	hum.JumpPower = 0
+	hum.JumpHeight = 0
+	hum.WalkSpeed = Config.WALK_SPEED
+	player:SetAttribute("Warmth", 100)
+	local d = data[player]
+	if d and d.checkpoint > 0 then
+		task.delay(0.15, function()
+			if player.Character == char then
+				Progress.teleportToCheckpoint(player)
+			end
+		end)
+	end
+end
+
+local function onPlayer(player: Player)
+	data[player] = {
+		summits = 0,
+		bestTime = nil,
+		secrets = {},
+		clues = {},
+		checkpoint = 0,
+		startTime = os.time(),
+		summitedThisRun = false,
+		loaded = false,
+	}
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local s = Instance.new("IntValue")
+	s.Name = "Summits"
+	s.Parent = ls
+	local sec = Instance.new("IntValue")
+	sec.Name = "Secrets"
+	sec.Parent = ls
+	ls.Parent = player
+	publish(player)
+
+	player.CharacterAdded:Connect(function(char)
+		onCharacter(player, char)
+	end)
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+	task.spawn(load, player)
+end
+
+function Progress.init()
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		task.spawn(onPlayer, p)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		save(player)
+		data[player] = nil
+		hazardDebounce[player] = nil
+		sledDebounce[player] = nil
+	end)
+	game:BindToClose(function()
+		if RunService:IsStudio() and not store then
+			return
+		end
+		local pending = 0
+		for _, p in Players:GetPlayers() do
+			pending += 1
+			task.spawn(function()
+				save(p)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.2)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(120)
+			for _, p in Players:GetPlayers() do
+				task.spawn(save, p)
+			end
+		end
+	end)
+
+	Net.SledDown.OnServerEvent:Connect(function(player)
+		Progress.sledDown(player)
+	end)
+
+	-- anyone who falls off the world goes back to their checkpoint
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, p in Players:GetPlayers() do
+				local char = p.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root and root.Position.Y < -40 then
+					Progress.teleportToCheckpoint(p)
+				end
+			end
+		end
+	end)
+end
+
+return Progress
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
+        <Properties>
+          <string name="Name">Tools</string>
+          <string name="Source"><![CDATA[-- Tools: the Ladder, the Rope and the Ice Axe.
+--
+--  * Ladder  : equip, then click near an orange LADDER MARKER. A ladder
+--              appears (up a cliff, or across a crevasse).
+--  * Rope    : equip, then click near a ROPE POST. A rope is strung across the
+--              gap; press E at a post to cross hand-over-hand.
+--  * Ice Axe : equip and walk into BLUE ICE to climb it (handled on the client).
+--
+-- Deployed gear is shared by everyone on the server and lasts a few minutes.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Build = require(script.Parent.Build)
+local Net = require(script.Parent.Net)
+
+local C = Build.Colors
+local Tools = {}
+
+local templates: { [string]: Tool } = {}
+
+type Marker = {
+	pad: BasePart,
+	deploy: () -> Instance,
+	model: Instance?,
+	expires: number,
+}
+type Rope = {
+	a: BasePart,
+	b: BasePart,
+	aPos: Vector3,
+	bPos: Vector3,
+	model: Instance?,
+	expires: number,
+	prompts: { ProximityPrompt },
+}
+
+local ladders: { Marker } = {}
+local ropes: { Rope } = {}
+
+local function weld(a: BasePart, b: BasePart)
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = a
+	w.Part1 = b
+	w.Parent = a
+end
+
+local function makeTool(name: string, tip: string, build: (handle: BasePart) -> ()): Tool
+	local tool = Instance.new("Tool")
+	tool.Name = name
+	tool.ToolTip = tip
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.4, 2, 0.4)
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.TopSurface = Enum.SurfaceType.Studs
+	handle.BottomSurface = Enum.SurfaceType.Inlet
+	handle.Parent = tool
+	build(handle)
+	for _, d in tool:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.Massless = true
+		end
+	end
+	tool.Parent = ServerStorage
+	return tool
+end
+
+local function buildTemplates()
+	templates["Ice Axe"] = makeTool("Ice Axe", "Equip and walk into BLUE ICE to climb", function(h)
+		h.Color = C.WoodDark
+		h.Size = Vector3.new(0.4, 3, 0.4)
+		local head = Build.part(h.Parent, Vector3.new(0.3, 0.4, 2), h.CFrame * CFrame.new(0, 1.4, -0.5), C.Metal, { name = "Head" })
+		weld(h, head)
+		local pick = Build.part(h.Parent, Vector3.new(0.3, 0.6, 0.3), h.CFrame * CFrame.new(0, 1.2, -1.4), C.Metal, { name = "Pick" })
+		weld(h, pick)
+		local tool = h.Parent :: Tool
+		tool.GripPos = Vector3.new(0, -0.6, 0)
+	end)
+
+	templates["Rope"] = makeTool("Rope", "Equip and click near a ROPE POST", function(h)
+		h.Color = C.Orange
+		h.Size = Vector3.new(1, 1, 1)
+		local coil = Build.part(h.Parent, Vector3.new(0.6, 1.8, 1.8), h.CFrame, C.Orange, { name = "Coil", shape = Enum.PartType.Cylinder })
+		weld(h, coil)
+	end)
+
+	templates["Ladder"] = makeTool("Ladder", "Equip and click near an orange LADDER MARKER", function(h)
+		h.Color = C.Metal
+		h.Size = Vector3.new(0.3, 4, 0.3)
+		local rail = Build.part(h.Parent, Vector3.new(0.3, 4, 0.3), h.CFrame * CFrame.new(1.2, 0, 0), C.Metal, { name = "Rail" })
+		weld(h, rail)
+		for i = -1, 1 do
+			local rung = Build.part(h.Parent, Vector3.new(1.2, 0.2, 0.2), h.CFrame * CFrame.new(0.6, i * 1.2, 0), C.Metal, { name = "Rung" })
+			weld(h, rung)
+		end
+		local tool = h.Parent :: Tool
+		tool.GripPos = Vector3.new(-0.6, 0, 0)
+	end)
+end
+
+local function hasTool(player: Player, name: string): boolean
+	local function check(c: Instance?)
+		return c ~= nil and c:FindFirstChild(name) ~= nil
+	end
+	return check(player:FindFirstChild("Backpack")) or check(player.Character) or check(player:FindFirstChild("StarterGear"))
+end
+
+-- Give a tool for keeps (StarterGear means it comes back after respawning).
+function Tools.give(player: Player, name: string): boolean
+	local tpl = templates[name]
+	if not tpl then
+		return false
+	end
+	if hasTool(player, name) then
+		Net.notify(player, "toast", "You already have the " .. name, "One is plenty. Two would be greedy.")
+		return false
+	end
+	local gear = player:FindFirstChild("StarterGear")
+	if gear then
+		tpl:Clone().Parent = gear
+	end
+	local pack = player:FindFirstChild("Backpack")
+	if pack then
+		tpl:Clone().Parent = pack
+	end
+	return true
+end
+
+local function rootOf(player: Player): BasePart?
+	local char = player.Character
+	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+---------------------------------------------------------------------------
+-- Ladders
+---------------------------------------------------------------------------
+function Tools.registerLadderMarker(pad: BasePart, deploy: () -> Instance)
+	table.insert(ladders, { pad = pad, deploy = deploy, model = nil, expires = 0 })
+end
+
+local function useLadder(player: Player)
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	local best: Marker? = nil
+	local bestDist = Config.TOOL_RANGE
+	for _, m in ladders do
+		local d = (m.pad.Position - root.Position).Magnitude
+		if d < bestDist then
+			best, bestDist = m, d
+		end
+	end
+	if not best then
+		Net.notify(player, "toast", "No ladder marker nearby", "Look for the orange flags and stand next to one!")
+		return
+	end
+	local marker = best :: Marker
+	marker.expires = os.clock() + Config.DEPLOY_SECONDS
+	if marker.model then
+		Net.notify(player, "toast", "Ladder already up!", "Somebody beat you to it. Climb with W.")
+		return
+	end
+	marker.model = marker.deploy()
+	Net.notify(player, "toast", "LADDER DEPLOYED!", "Walk into it and hold W to climb (or walk across it). It folds up in a few minutes.")
+end
+
+---------------------------------------------------------------------------
+-- Ropes
+---------------------------------------------------------------------------
+local function buildRope(r: Rope): Instance
+	local m = Build.model(workspace, "DeployedRope")
+	local a = r.a.Position + Vector3.new(0, 2.2, 0)
+	local b = r.b.Position + Vector3.new(0, 2.2, 0)
+	local mid = (a + b) / 2 - Vector3.new(0, 0.8, 0)
+	for _, seg in { { a, mid }, { mid, b } } do
+		local p0, p1 = seg[1], seg[2]
+		local len = (p1 - p0).Magnitude
+		Build.part(m, Vector3.new(len, 0.35, 0.35), CFrame.lookAt((p0 + p1) / 2, p1) * CFrame.Angles(0, math.rad(90), 0), C.Orange, {
+			name = "Rope",
+			collide = false,
+			shape = Enum.PartType.Cylinder,
+			smooth = true,
+		})
+	end
+	return m
+end
+
+function Tools.registerRope(a: BasePart, b: BasePart, aPos: Vector3, bPos: Vector3)
+	local r: Rope = { a = a, b = b, aPos = aPos, bPos = bPos, model = nil, expires = 0, prompts = {} }
+	for i, post in { a, b } do
+		local pp = Build.prompt(post, "Cross Rope", "Rope Post", 9)
+		pp.Enabled = false
+		local from = if i == 1 then aPos else bPos
+		local to = if i == 1 then bPos else aPos
+		pp.Triggered:Connect(function(player)
+			if not r.model then
+				return
+			end
+			local root = rootOf(player)
+			if root and (root.Position - from).Magnitude < 14 then
+				Net.Traverse:FireClient(player, from, to)
+			end
+		end)
+		table.insert(r.prompts, pp)
+	end
+	table.insert(ropes, r)
+end
+
+local function useRope(player: Player)
+	local root = rootOf(player)
+	if not root then
+		return
+	end
+	local best: Rope? = nil
+	local bestDist = Config.TOOL_RANGE
+	for _, r in ropes do
+		local d = math.min((r.a.Position - root.Position).Magnitude, (r.b.Position - root.Position).Magnitude)
+		if d < bestDist then
+			best, bestDist = r, d
+		end
+	end
+	if not best then
+		Net.notify(player, "toast", "No rope post nearby", "Rope posts are the wooden posts with orange tops at the edge of a gap.")
+		return
+	end
+	local rope = best :: Rope
+	rope.expires = os.clock() + Config.DEPLOY_SECONDS
+	if not rope.model then
+		rope.model = buildRope(rope)
+		for _, pp in rope.prompts do
+			pp.Enabled = true
+		end
+	end
+	Net.notify(player, "toast", "ROPE STRUNG!", "Press E at the post to cross hand-over-hand. Don't look down.")
+end
+
+---------------------------------------------------------------------------
+
+local handlers: { [string]: (Player) -> () } = {
+	["Ladder"] = useLadder,
+	["Rope"] = useRope,
+	["Ice Axe"] = function() end,
+}
+
+local hooked: { [Tool]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function hookCharacter(player: Player, char: Model)
+	local function try(child: Instance)
+		if child:IsA("Tool") and handlers[child.Name] and not hooked[child] then
+			hooked[child] = true
+			local cooldown = 0
+			child.Activated:Connect(function()
+				local now = os.clock()
+				if now < cooldown then
+					return
+				end
+				cooldown = now + 0.5
+				handlers[child.Name](player)
+			end)
+		end
+	end
+	char.ChildAdded:Connect(try)
+	for _, c in char:GetChildren() do
+		try(c)
+	end
+end
+
+function Tools.init()
+	buildTemplates()
+	Players.PlayerAdded:Connect(function(player)
+		player.CharacterAdded:Connect(function(char)
+			hookCharacter(player, char)
+		end)
+	end)
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			hookCharacter(p, p.Character)
+		end
+		p.CharacterAdded:Connect(function(char)
+			hookCharacter(p, char)
+		end)
+	end
+
+	-- fold up expired gear
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			local now = os.clock()
+			for _, m in ladders do
+				if m.model and now > m.expires then
+					m.model:Destroy()
+					m.model = nil
+				end
+			end
+			for _, r in ropes do
+				if r.model and now > r.expires then
+					r.model:Destroy()
+					r.model = nil
+					for _, pp in r.prompts do
+						pp.Enabled = false
+					end
+				end
+			end
+		end
+	end)
+end
+
+return Tools
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="17">
+        <Properties>
+          <string name="Name">Weather</string>
+          <string name="Source"><![CDATA[-- Weather: a server-wide cycle of Clear / Snow / Blizzard / Whiteout / Fog.
+-- The state is published as workspace attributes so clients can draw snow,
+-- slow players down in the wind and show forecasts.
+
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local Weather = {}
+Weather.current = "Clear"
+
+local function pickNext(prev: string): string
+	local total = 0
+	for _, name in Config.WEATHER_ORDER do
+		if name ~= prev then
+			total += Config.WEATHER[name].weight
+		end
+	end
+	local roll = math.random() * total
+	for _, name in Config.WEATHER_ORDER do
+		if name ~= prev then
+			roll -= Config.WEATHER[name].weight
+			if roll <= 0 then
+				return name
+			end
+		end
+	end
+	return "Clear"
+end
+
+local function apply(name: string, seconds: number)
+	local w = Config.WEATHER[name]
+	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine)
+	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmo then
+		TweenService:Create(atmo, info, { Density = w.density, Haze = w.haze, Color = w.color }):Play()
+	end
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if clouds then
+		TweenService:Create(clouds, info, { Cover = w.cover }):Play()
+	end
+	TweenService:Create(Lighting, info, { Brightness = w.brightness }):Play()
+
+	local angle = math.random() * math.pi * 2
+	workspace:SetAttribute("Weather", name)
+	workspace:SetAttribute("Wind", Vector3.new(math.cos(angle), 0, math.sin(angle)) * w.wind)
+	workspace:SetAttribute("SnowRate", w.snow)
+	workspace:SetAttribute("WeatherTemp", w.temp)
+end
+
+function Weather.set(name: string)
+	if not Config.WEATHER[name] then
+		return
+	end
+	Weather.current = name
+	apply(name, 8)
+end
+
+function Weather.start()
+	apply("Clear", 0.1)
+	task.spawn(function()
+		while true do
+			local w = Config.WEATHER[Weather.current]
+			task.wait(math.random(w.min, w.max))
+			Weather.set(pickNext(Weather.current))
+		end
+	end)
+end
+
+return Weather
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="18">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+      <bool name="AutoJumpEnabled">false</bool>
+      <float name="CharacterJumpPower">0</float>
+      <bool name="CharacterUseJumpPower">true</bool>
+      <float name="CharacterWalkSpeed">18</float>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="19">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="20">
+        <Properties>
+          <string name="Name">Everest</string>
+        </Properties>
+        <Item class="ModuleScript" referent="21">
+          <Properties>
+            <string name="Name">Effects</string>
+            <string name="Source"><![CDATA[-- Effects: everything visual that only needs to happen on your screen.
+--   * snow made of real 1x1 studded plates (retro!), blown by the wind
+--   * camera shake in storms
+--   * the Ice Worm swimming under Lake Brr
+--   * the Yeti's TV showing YOUR name
+--   * the Yeti cave seal melting once you have all 4 clues
+--   * blinking Wi-Fi LEDs and summit confetti
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local Effects = {}
+
+---------------------------------------------------------------------------
+-- stud snow
+---------------------------------------------------------------------------
+local MAX_FLAKES = 320
+local BOX = Vector3.new(90, 60, 90)
+local folder = Instance.new("Folder")
+folder.Name = "LocalSnow"
+folder.Parent = workspace
+
+type Flake = { part: BasePart, pos: Vector3, fall: number, spin: CFrame, rot: CFrame, active: boolean }
+local flakes: { Flake } = {}
+local rng = Random.new()
+
+local function newFlake(): Flake
+	local p = Instance.new("Part")
+	p.Name = "Snowflake"
+	p.Size = Vector3.new(1, 0.4, 1) -- a classic 1x1 plate: exactly one stud on top
+	p.Color = Color3.fromRGB(248, 250, 255)
+	p.Material = Enum.Material.Plastic
+	p.TopSurface = Enum.SurfaceType.Studs
+	p.BottomSurface = Enum.SurfaceType.Inlet
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Parent = nil
+	return {
+		part = p,
+		pos = Vector3.zero,
+		fall = 0,
+		spin = CFrame.Angles(rng:NextNumber(-2, 2), rng:NextNumber(-2, 2), rng:NextNumber(-2, 2)),
+		rot = CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0),
+		active = false,
+	}
+end
+
+for i = 1, MAX_FLAKES do
+	flakes[i] = newFlake()
+end
+
+local function respawn(f: Flake, center: Vector3, anywhere: boolean)
+	local y = if anywhere then rng:NextNumber(-BOX.Y / 2, BOX.Y / 2) else BOX.Y / 2
+	f.pos = center + Vector3.new(rng:NextNumber(-BOX.X / 2, BOX.X / 2), y, rng:NextNumber(-BOX.Z / 2, BOX.Z / 2))
+	f.fall = rng:NextNumber(7, 13)
+end
+
+local parts: { BasePart } = {}
+local cframes: { CFrame } = {}
+
+local function updateSnow(dt: number)
+	local rate = (workspace:GetAttribute("SnowRate") :: number?) or 0
+	local wind = (workspace:GetAttribute("Wind") :: Vector3?) or Vector3.zero
+	local want = math.clamp(math.floor(rate), 0, MAX_FLAKES)
+	local center = camera.CFrame.Position
+	table.clear(parts)
+	table.clear(cframes)
+	for i, f in flakes do
+		if i <= want then
+			if not f.active then
+				f.active = true
+				f.part.Parent = folder
+				respawn(f, center, true)
+			end
+			f.pos += (Vector3.new(0, -f.fall, 0) + wind) * dt
+			local rel = f.pos - center
+			if rel.Y < -BOX.Y / 2 or math.abs(rel.X) > BOX.X / 2 or math.abs(rel.Z) > BOX.Z / 2 then
+				respawn(f, center, false)
+				-- re-enter from the upwind side so storms look continuous
+				if wind.Magnitude > 1 then
+					f.pos -= wind.Unit * rng:NextNumber(0, BOX.X / 2)
+				end
+			end
+			f.rot = f.rot * f.spin:Lerp(CFrame.identity, 1 - dt)
+			table.insert(parts, f.part)
+			table.insert(cframes, CFrame.new(f.pos) * f.rot)
+		elseif f.active then
+			f.active = false
+			f.part.Parent = nil
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+---------------------------------------------------------------------------
+-- storm camera shake
+---------------------------------------------------------------------------
+local function shake()
+	local wind = (workspace:GetAttribute("Wind") :: Vector3?) or Vector3.zero
+	local m = wind.Magnitude
+	if m > 25 then
+		local s = (m - 25) / 400
+		camera.CFrame = camera.CFrame * CFrame.Angles(rng:NextNumber(-s, s), rng:NextNumber(-s, s), 0)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Lake Brr's Ice Worm
+---------------------------------------------------------------------------
+local function animateWorm(t: number)
+	local segs = CollectionService:GetTagged("IceWorm")
+	if #segs == 0 then
+		return
+	end
+	local first = segs[1] :: BasePart
+	local folderW = first.Parent
+	if not folderW then
+		return
+	end
+	local center = (folderW:GetAttribute("Center") :: Vector3?) or first.Position
+	local radius = (folderW:GetAttribute("Radius") :: number?) or 20
+	local function at(phase: number): Vector3
+		-- a lazy figure-eight under the ice
+		local a = t * 0.25 - phase * 0.09
+		return center + Vector3.new(math.sin(a) * radius, math.sin(a * 3) * 1.5, math.sin(a * 2) * radius * 0.6)
+	end
+	local headPos, headNext = at(1), at(0.5)
+	for _, s in segs do
+		local i = (s:GetAttribute("Index") :: number?) or 1
+		;(s :: BasePart).CFrame = CFrame.new(at(i))
+	end
+	local look = CFrame.lookAt(headPos, headNext)
+	for _, e in CollectionService:GetTagged("IceWormEye") do
+		local off = (e:GetAttribute("Offset") :: number?) or 0
+		;(e :: BasePart).CFrame = look * CFrame.new(off, 0.7, -1.2)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Yeti stuff
+---------------------------------------------------------------------------
+local function updateTV(t: number)
+	for _, tv in CollectionService:GetTagged("YetiTV") do
+		local label = tv:FindFirstChild("TVText", true) :: TextLabel?
+		if label then
+			local blink = math.floor(t * 2) % 2 == 0
+			label.Text = (if blink then "* LIVE *\n" else "  LIVE  \n") .. string.upper(player.DisplayName) .. "\nIS IN MY CAVE"
+		end
+	end
+end
+
+local sealOpen = false
+local function updateSeal()
+	local clues = (player:GetAttribute("ClueCount") :: number?) or 0
+	local open = clues >= #Config.YETI_CLUES
+	if open == sealOpen then
+		return
+	end
+	sealOpen = open
+	for _, s in CollectionService:GetTagged("YetiSeal") do
+		local p = s :: BasePart
+		p.CanCollide = not open
+		p.Transparency = if open then 0.92 else 0.25
+		local gui = p:FindFirstChildOfClass("SurfaceGui")
+		if gui then
+			gui.Enabled = not open
+		end
+	end
+end
+
+local function blinkLEDs(t: number)
+	for i, led in CollectionService:GetTagged("BlinkLED") do
+		local on = math.sin(t * (4 + i) + i) > -0.2
+		;(led :: BasePart).Transparency = if on then 0 else 0.8
+	end
+end
+
+---------------------------------------------------------------------------
+-- summit confetti
+---------------------------------------------------------------------------
+function Effects.confetti()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local colors = {
+		Color3.fromRGB(196, 40, 28), Color3.fromRGB(13, 105, 172), Color3.fromRGB(245, 205, 48),
+		Color3.fromRGB(75, 151, 75), Color3.fromRGB(255, 102, 204), Color3.fromRGB(255, 255, 255),
+	}
+	local base = root.Position
+	for _ = 1, 90 do
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(1, 0.4, 1)
+		p.TopSurface = Enum.SurfaceType.Studs
+		p.BottomSurface = Enum.SurfaceType.Inlet
+		p.Color = colors[rng:NextInteger(1, #colors)]
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CFrame = CFrame.new(base + Vector3.new(rng:NextNumber(-3, 3), 4, rng:NextNumber(-3, 3)))
+		p.AssemblyLinearVelocity = Vector3.new(rng:NextNumber(-25, 25), rng:NextNumber(30, 60), rng:NextNumber(-25, 25))
+		p.AssemblyAngularVelocity = Vector3.new(rng:NextNumber(-10, 10), rng:NextNumber(-10, 10), rng:NextNumber(-10, 10))
+		p.Parent = folder
+		task.delay(6, function()
+			p:Destroy()
+		end)
+	end
+end
+
+function Effects.init()
+	RunService:BindToRenderStep("EverestEffects", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		updateSnow(math.min(dt, 0.1))
+		shake()
+	end)
+	local slow = 0
+	RunService.Heartbeat:Connect(function(dt)
+		local t = os.clock()
+		animateWorm(t)
+		slow += dt
+		if slow > 0.25 then
+			slow = 0
+			updateTV(t)
+			updateSeal()
+			blinkLEDs(t)
+		end
+	end)
+end
+
+return Effects
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="22">
+          <Properties>
+            <string name="Name">HUD</string>
+            <string name="Source"><![CDATA[-- HUD: altitude, temperature, warmth, weather, secrets, timer, popups,
+-- frost overlay, whiteout overlay and the official summit certificate.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Effects = require(script.Parent.Effects)
+
+local player = Players.LocalPlayer
+local Remotes = ReplicatedStorage:WaitForChild("EverestRemotes")
+
+local HUD = {}
+
+local FONT = Enum.Font.Arcade
+local BODY = Enum.Font.GothamBold
+
+local function new<T>(class: string, props: { [string]: any }, children: { Instance }?): T
+	local i = Instance.new(class)
+	for k, v in props do
+		(i :: any)[k] = v
+	end
+	for _, c in children or {} do
+		c.Parent = i
+	end
+	return (i :: any) :: T
+end
+
+local function corner(r: number): UICorner
+	return new("UICorner", { CornerRadius = UDim.new(0, r) })
+end
+
+local function stroke(color: Color3, th: number): UIStroke
+	return new("UIStroke", { Color = color, Thickness = th, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+end
+
+local function text(props: { [string]: any }): TextLabel
+	local base = {
+		BackgroundTransparency = 1,
+		Font = FONT,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextStrokeTransparency = 0.5,
+	}
+	for k, v in props do
+		base[k] = v
+	end
+	return new("TextLabel", base)
+end
+
+local gui = new("ScreenGui", {
+	Name = "EverestHUD",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}) :: ScreenGui
+
+---------------------------------------------------------------------------
+-- overlays (frost + whiteout) sit behind everything else
+---------------------------------------------------------------------------
+local whiteout = new("Frame", {
+	Name = "Whiteout",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(240, 244, 250),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ZIndex = 0,
+	Parent = gui,
+}) :: Frame
+
+local frost = new("Frame", {
+	Name = "Frost",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	ZIndex = 0,
+	Parent = gui,
+}) :: Frame
+local frostEdges: { Frame } = {}
+for _, spec in {
+	{ UDim2.fromScale(1, 0.22), UDim2.fromScale(0, 0), 90 },
+	{ UDim2.fromScale(1, 0.22), UDim2.fromScale(0, 0.78), -90 },
+	{ UDim2.fromScale(0.18, 1), UDim2.fromScale(0, 0), 0 },
+	{ UDim2.fromScale(0.18, 1), UDim2.fromScale(0.82, 0), 180 },
+} do
+	local f = new("Frame", {
+		Size = spec[1],
+		Position = spec[2],
+		BackgroundColor3 = Color3.fromRGB(190, 225, 255),
+		BorderSizePixel = 0,
+		BackgroundTransparency = 0,
+		Parent = frost,
+	}, {
+		new("UIGradient", {
+			Rotation = spec[3],
+			Transparency = NumberSequence.new(0, 1),
+		}),
+	}) :: Frame
+	table.insert(frostEdges, f)
+end
+
+---------------------------------------------------------------------------
+-- left panel: where you are
+---------------------------------------------------------------------------
+local left = new("Frame", {
+	Name = "Status",
+	Position = UDim2.new(0, 12, 0, 52),
+	Size = UDim2.new(0, 250, 0, 150),
+	BackgroundColor3 = Color3.fromRGB(16, 22, 36),
+	BackgroundTransparency = 0.25,
+	Parent = gui,
+}, { corner(8), stroke(Color3.fromRGB(150, 200, 255), 2) }) :: Frame
+
+local altLabel = text({ Position = UDim2.new(0, 10, 0, 6), Size = UDim2.new(1, -20, 0, 30), Text = "5,364 m", TextColor3 = Color3.fromRGB(255, 220, 90), Parent = left })
+local zoneLabel = text({ Position = UDim2.new(0, 10, 0, 38), Size = UDim2.new(1, -20, 0, 18), Text = "Base Camp", Parent = left })
+local tempLabel = text({ Position = UDim2.new(0, 10, 0, 60), Size = UDim2.new(1, -20, 0, 18), Text = "TEMP -4C", Parent = left })
+local weatherLabel = text({ Position = UDim2.new(0, 10, 0, 82), Size = UDim2.new(1, -20, 0, 18), Text = "WEATHER: Clear", Parent = left })
+text({ Position = UDim2.new(0, 10, 0, 106), Size = UDim2.new(0, 70, 0, 16), Text = "WARMTH", Parent = left })
+local barBack = new("Frame", {
+	Position = UDim2.new(0, 84, 0, 106),
+	Size = UDim2.new(1, -96, 0, 16),
+	BackgroundColor3 = Color3.fromRGB(40, 50, 70),
+	Parent = left,
+}, { corner(4) }) :: Frame
+local bar = new("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(255, 140, 60),
+	Parent = barBack,
+}, { corner(4) }) :: Frame
+local cozyLabel = text({ Position = UDim2.new(0, 10, 0, 126), Size = UDim2.new(1, -20, 0, 16), Text = "", TextColor3 = Color3.fromRGB(255, 180, 90), Parent = left })
+
+---------------------------------------------------------------------------
+-- right panel: progress
+---------------------------------------------------------------------------
+local right = new("Frame", {
+	Name = "Progress",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 52),
+	Size = UDim2.new(0, 220, 0, 112),
+	BackgroundColor3 = Color3.fromRGB(16, 22, 36),
+	BackgroundTransparency = 0.25,
+	Parent = gui,
+}, { corner(8), stroke(Color3.fromRGB(255, 210, 90), 2) }) :: Frame
+
+local timeLabel = text({ Position = UDim2.new(0, 10, 0, 6), Size = UDim2.new(1, -20, 0, 22), Text = "TIME 00:00", Parent = right })
+local summitLabel = text({ Position = UDim2.new(0, 10, 0, 32), Size = UDim2.new(1, -20, 0, 18), Text = "SUMMITS 0", Parent = right })
+local secretLabel = text({ Position = UDim2.new(0, 10, 0, 56), Size = UDim2.new(1, -20, 0, 18), Text = "SECRETS 0/11", TextColor3 = Color3.fromRGB(255, 220, 90), Parent = right })
+local clueLabel = text({ Position = UDim2.new(0, 10, 0, 80), Size = UDim2.new(1, -20, 0, 18), Text = "YETI CLUES 0/4", TextColor3 = Color3.fromRGB(190, 230, 255), Parent = right })
+
+---------------------------------------------------------------------------
+-- toasts (bottom) and the big secret popup (center)
+---------------------------------------------------------------------------
+local toastHolder = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -110),
+	Size = UDim2.new(0, 520, 0, 300),
+	BackgroundTransparency = 1,
+	Parent = gui,
+}, {
+	new("UIListLayout", {
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+	new("UISizeConstraint", { MaxSize = Vector2.new(520, 300) }),
+}) :: Frame
+
+local KIND_COLORS = {
+	toast = Color3.fromRGB(150, 200, 255),
+	danger = Color3.fromRGB(255, 90, 80),
+	checkpoint = Color3.fromRGB(255, 210, 90),
+	weather = Color3.fromRGB(200, 220, 240),
+	dave = Color3.fromRGB(255, 140, 90),
+}
+
+local order = 0
+local function toast(kind: string, title: string, body: string)
+	order += 1
+	local color = KIND_COLORS[kind] or KIND_COLORS.toast
+	local f = new("Frame", {
+		Size = UDim2.new(1, 0, 0, if body ~= "" then 64 else 34),
+		BackgroundColor3 = Color3.fromRGB(16, 22, 36),
+		BackgroundTransparency = 0.15,
+		LayoutOrder = order,
+		Parent = toastHolder,
+	}, { corner(8), stroke(color, 2) }) :: Frame
+	text({ Position = UDim2.new(0, 12, 0, 6), Size = UDim2.new(1, -24, 0, 22), Text = title, TextColor3 = color, Parent = f })
+	if body ~= "" then
+		text({
+			Position = UDim2.new(0, 12, 0, 30),
+			Size = UDim2.new(1, -24, 0, 30),
+			Text = body,
+			Font = BODY,
+			TextWrapped = true,
+			Parent = f,
+		})
+	end
+	local kids = toastHolder:GetChildren()
+	local frames = {}
+	for _, c in kids do
+		if c:IsA("Frame") then
+			table.insert(frames, c)
+		end
+	end
+	if #frames > 4 then
+		table.sort(frames, function(a, b)
+			return a.LayoutOrder < b.LayoutOrder
+		end)
+		frames[1]:Destroy()
+	end
+	task.delay(6, function()
+		if f.Parent then
+			TweenService:Create(f, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+			for _, d in f:GetDescendants() do
+				if d:IsA("TextLabel") then
+					TweenService:Create(d, TweenInfo.new(0.5), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+				elseif d:IsA("UIStroke") then
+					TweenService:Create(d, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+				end
+			end
+			task.wait(0.55)
+			f:Destroy()
+		end
+	end)
+end
+
+local popup = new("Frame", {
+	Name = "SecretPopup",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.42),
+	Size = UDim2.new(0.6, 0, 0, 220),
+	BackgroundColor3 = Color3.fromRGB(28, 22, 10),
+	BackgroundTransparency = 0.05,
+	Visible = false,
+	Parent = gui,
+}, {
+	corner(12),
+	stroke(Color3.fromRGB(255, 210, 60), 4),
+	new("UISizeConstraint", { MaxSize = Vector2.new(640, 260), MinSize = Vector2.new(300, 180) }),
+}) :: Frame
+local popupTitle = text({
+	Position = UDim2.new(0, 16, 0, 12),
+	Size = UDim2.new(1, -32, 0, 40),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = Color3.fromRGB(255, 215, 70),
+	Parent = popup,
+})
+local popupBody = text({
+	Position = UDim2.new(0, 20, 0, 60),
+	Size = UDim2.new(1, -40, 1, -100),
+	Font = BODY,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextScaled = true,
+	Parent = popup,
+})
+local popupClose = new("TextButton", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -10),
+	Size = UDim2.new(0, 160, 0, 30),
+	BackgroundColor3 = Color3.fromRGB(255, 200, 40),
+	Font = FONT,
+	TextScaled = true,
+	Text = "NICE",
+	TextColor3 = Color3.fromRGB(30, 20, 0),
+	Parent = popup,
+}, { corner(6) }) :: TextButton
+
+local popupToken = 0
+local function showPopup(title: string, body: string, color: Color3?)
+	popupToken += 1
+	local my = popupToken
+	popupTitle.Text = title
+	popupTitle.TextColor3 = color or Color3.fromRGB(255, 215, 70)
+	popupBody.Text = body
+	popup.Visible = true
+	popup.Size = UDim2.new(0.5, 0, 0, 180)
+	TweenService:Create(popup, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.new(0.6, 0, 0, 220) }):Play()
+	task.delay(12, function()
+		if popupToken == my then
+			popup.Visible = false
+		end
+	end)
+end
+popupClose.Activated:Connect(function()
+	popup.Visible = false
+end)
+
+---------------------------------------------------------------------------
+-- summit certificate
+---------------------------------------------------------------------------
+local cert = new("Frame", {
+	Name = "Certificate",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(0.62, 0.62),
+	BackgroundColor3 = Color3.fromRGB(250, 240, 210),
+	Visible = false,
+	ZIndex = 5,
+	Parent = gui,
+}, {
+	corner(10),
+	stroke(Color3.fromRGB(170, 120, 40), 6),
+	new("UISizeConstraint", { MaxSize = Vector2.new(720, 460), MinSize = Vector2.new(320, 300) }),
+}) :: Frame
+local certTitle = text({
+	Position = UDim2.new(0, 20, 0, 14),
+	Size = UDim2.new(1, -40, 0.16, 0),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextColor3 = Color3.fromRGB(150, 30, 20),
+	TextStrokeTransparency = 1,
+	Text = "OFFICIAL CERTIFICATE OF BEING VERY HIGH UP",
+	ZIndex = 6,
+	Parent = cert,
+})
+local certBody = text({
+	Position = UDim2.new(0, 30, 0.2, 0),
+	Size = UDim2.new(1, -60, 0.56, 0),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextColor3 = Color3.fromRGB(40, 30, 20),
+	TextStrokeTransparency = 1,
+	Font = BODY,
+	TextWrapped = true,
+	ZIndex = 6,
+	Parent = cert,
+})
+local sledBtn = new("TextButton", {
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0.08, 0, 1, -18),
+	Size = UDim2.new(0.4, 0, 0.13, 0),
+	BackgroundColor3 = Color3.fromRGB(196, 40, 28),
+	Font = FONT,
+	TextScaled = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "SLED DOWN!",
+	ZIndex = 6,
+	Parent = cert,
+}, { corner(8) }) :: TextButton
+local stayBtn = new("TextButton", {
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(0.92, 0, 1, -18),
+	Size = UDim2.new(0.4, 0, 0.13, 0),
+	BackgroundColor3 = Color3.fromRGB(13, 105, 172),
+	Font = FONT,
+	TextScaled = true,
+	TextColor3 = Color3.new(1, 1, 1),
+	Text = "ENJOY THE VIEW",
+	ZIndex = 6,
+	Parent = cert,
+}, { corner(8) }) :: TextButton
+
+local function fmtTime(s: number): string
+	s = math.max(0, math.floor(s))
+	return string.format("%02d:%02d", s // 60, s % 60)
+end
+
+local OXYGEN = { "questionable", "mostly vibes", "47%", "what's oxygen?", "borrowed from Dave" }
+local function showCertificate(seconds: number, summits: number, secrets: number, best: number)
+	local nth = if summits == 1 then "1st" elseif summits == 2 then "2nd" elseif summits == 3 then "3rd" else summits .. "th"
+	certBody.Text = string.format(
+		"This certifies that\n%s\nclimbed MOUNT EVEREST (8,849 m) without jumping ONCE.\n\nTime: %s  (best %s)\nThis is your %s summit.\nSecrets found: %d/%d\nOxygen remaining: %s",
+		string.upper(player.DisplayName),
+		fmtTime(seconds),
+		fmtTime(best),
+		nth,
+		secrets,
+		#Config.SECRETS,
+		OXYGEN[math.random(1, #OXYGEN)]
+	)
+	cert.Visible = true
+	cert.Rotation = -8
+	TweenService:Create(cert, TweenInfo.new(0.6, Enum.EasingStyle.Elastic), { Rotation = 0 }):Play()
+	Effects.confetti()
+	task.delay(0.8, Effects.confetti)
+	if secrets < #Config.SECRETS then
+		task.delay(2, function()
+			toast("toast", "Psst...", "You've only found " .. secrets .. " of " .. #Config.SECRETS .. " secrets. Try walking PAST the ladders on the way up!")
+		end)
+	end
+end
+sledBtn.Activated:Connect(function()
+	cert.Visible = false;
+	(Remotes:WaitForChild("SledDown") :: RemoteEvent):FireServer()
+end)
+stayBtn.Activated:Connect(function()
+	cert.Visible = false
+end)
+local _ = certTitle
+
+---------------------------------------------------------------------------
+-- help card on first spawn
+---------------------------------------------------------------------------
+local function showHelp()
+	showPopup(
+		"EVEREST: NO JUMPING ALLOWED",
+		"Climb to the summit! You CAN'T jump, so use your tools:\n"
+			.. "LADDER (Base Camp): click near ORANGE FLAGS.\n"
+			.. "ROPE (Camp 1): click a ROPE POST, then press E to cross.\n"
+			.. "ICE AXE (Camp 2): walk into BLUE ICE to climb.\n"
+			.. "Stay warm at campfires. Watch for storms. Secrets hide OFF the trail...",
+		Color3.fromRGB(150, 210, 255)
+	)
+end
+
+---------------------------------------------------------------------------
+-- live update
+---------------------------------------------------------------------------
+local lastQuipAlt = 0
+local function update()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		local y = root.Position.Y
+		local alt = Config.altitude(y)
+		altLabel.Text = string.format("ALT %d,%03d m", alt // 1000, alt % 1000)
+		zoneLabel.Text = Config.ZONE_NAMES[Config.terraceAt(y)] or ""
+		if alt < 5600 then
+			lastQuipAlt = 0 -- back at the bottom (sledded down): quips can play again
+		end
+		for _, q in Config.ALTITUDE_QUIPS do
+			if alt >= q.alt and lastQuipAlt < q.alt then
+				lastQuipAlt = q.alt
+				toast("toast", string.format("%d m!", q.alt), q.text)
+			end
+		end
+	end
+	local temp = (player:GetAttribute("Temp") :: number?) or -4
+	tempLabel.Text = string.format("TEMP %dC", temp)
+	tempLabel.TextColor3 = if temp > 0 then Color3.fromRGB(255, 180, 90) elseif temp > -20 then Color3.new(1, 1, 1) else Color3.fromRGB(150, 210, 255)
+	local weather = (workspace:GetAttribute("Weather") :: string?) or "Clear"
+	weatherLabel.Text = "WEATHER: " .. string.upper(weather)
+
+	local warmth = (player:GetAttribute("Warmth") :: number?) or 100
+	bar.Size = UDim2.fromScale(math.clamp(warmth / 100, 0, 1), 1)
+	bar.BackgroundColor3 = Color3.fromRGB(80, 170, 255):Lerp(Color3.fromRGB(255, 140, 60), warmth / 100)
+	cozyLabel.Text = if player:GetAttribute("Cozy") then "~ cozy by the fire ~" elseif warmth < 30 then "FIND A FIRE!" else ""
+
+	local frostAmt = math.clamp((45 - warmth) / 45, 0, 1)
+	for _, f in frostEdges do
+		f.BackgroundTransparency = 1 - frostAmt * 0.85
+	end
+	local white = if weather == "Whiteout" then 0.55 elseif weather == "Blizzard" then 0.82 elseif weather == "Fog" then 0.85 else 1
+	whiteout.BackgroundTransparency = whiteout.BackgroundTransparency + (white - whiteout.BackgroundTransparency) * 0.05
+
+	local start = (player:GetAttribute("StartTime") :: number?) or os.time()
+	timeLabel.Text = "TIME " .. fmtTime(workspace:GetServerTimeNow() - start)
+	summitLabel.Text = "SUMMITS " .. tostring(player:GetAttribute("Summits") or 0)
+	secretLabel.Text = string.format("SECRETS %d/%d", (player:GetAttribute("SecretCount") :: number?) or 0, #Config.SECRETS)
+	clueLabel.Text = string.format("YETI CLUES %d/%d", (player:GetAttribute("ClueCount") :: number?) or 0, #Config.YETI_CLUES)
+end
+
+function HUD.init()
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
+	Notify.OnClientEvent:Connect(function(kind: string, title: string, body: string)
+		if kind == "secret" then
+			showPopup(title, body)
+		elseif kind == "clue" then
+			showPopup(title, body, Color3.fromRGB(170, 225, 255))
+		else
+			toast(kind, title, body)
+		end
+	end)
+	local Summit = Remotes:WaitForChild("Summit") :: RemoteEvent
+	Summit.OnClientEvent:Connect(showCertificate)
+
+	workspace:GetAttributeChangedSignal("Weather"):Connect(function()
+		local w = Config.WEATHER[workspace:GetAttribute("Weather") :: string]
+		if w then
+			toast(if w.temp <= -15 then "danger" else "weather", "WEATHER: " .. string.upper(workspace:GetAttribute("Weather") :: string), w.forecast)
+		end
+	end)
+
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc >= 0.1 then
+			acc = 0
+			update()
+		end
+	end)
+	task.delay(2, showHelp)
+end
+
+return HUD
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="23">
+          <Properties>
+            <string name="Name">Main</string>
+            <string name="Source"><![CDATA[-- EVEREST: NO JUMPING ALLOWED - client entry point.
+
+local Movement = require(script.Parent.Movement)
+local Effects = require(script.Parent.Effects)
+local HUD = require(script.Parent.HUD)
+
+Movement.init()
+Effects.init()
+HUD.init()
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="24">
+          <Properties>
+            <string name="Name">Movement</string>
+            <string name="Source"><![CDATA[-- Movement: no jumping, ice-axe climbing, rope crossing, and wind that
+-- slows you down when you walk into a blizzard.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local player = Players.LocalPlayer
+local Remotes = ReplicatedStorage:WaitForChild("EverestRemotes")
+
+local Movement = {}
+Movement.climbing = false
+Movement.traversing = false
+
+local CLIMB_SPEED = 11
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function iceAt(origin: Vector3, dir: Vector3): RaycastResult?
+	local hit = workspace:Raycast(origin, dir, rayParams)
+	if hit and CollectionService:HasTag(hit.Instance, "IceWall") then
+		return hit
+	end
+	return nil
+end
+
+local function setupCharacter(char: Model)
+	local hum = char:WaitForChild("Humanoid") :: Humanoid
+	local root = char:WaitForChild("HumanoidRootPart") :: BasePart
+	rayParams.FilterDescendantsInstances = { char }
+	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+	hum.UseJumpPower = true
+	hum.JumpPower = 0
+	hum.AutoJumpEnabled = false
+	Movement.climbing = false
+	Movement.traversing = false
+
+	local popCooldown = 0
+	local conn
+	conn = RunService.Heartbeat:Connect(function(dt)
+		if not char.Parent or hum.Health <= 0 then
+			conn:Disconnect()
+			return
+		end
+		if Movement.traversing or root.Anchored then
+			return
+		end
+
+		-- wind: walking into it is slower, walking with it is faster
+		local wind = (workspace:GetAttribute("Wind") :: Vector3?) or Vector3.zero
+		local speed = Config.WALK_SPEED
+		local move = hum.MoveDirection
+		if wind.Magnitude > 0.1 and move.Magnitude > 0.1 then
+			local into = -move:Dot(wind.Unit) -- 1 = straight into the wind
+			local strength = math.clamp(wind.Magnitude / 45, 0, 1)
+			speed = Config.WALK_SPEED * (1 - 0.45 * strength * into)
+		end
+		if player:GetAttribute("Frozen") then
+			speed = 0
+		end
+		hum.WalkSpeed = speed
+
+		-- ice axe climbing
+		local axe = char:FindFirstChild("Ice Axe")
+		Movement.climbing = false
+		if not axe then
+			return
+		end
+		local look = root.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude < 0.1 then
+			return
+		end
+		flat = flat.Unit
+		local reach = flat * 3.2
+		local mid = iceAt(root.Position, reach)
+		local feet = iceAt(root.Position - Vector3.new(0, 2.6, 0), reach)
+		local pushing = move.Magnitude > 0.1 and move:Dot(flat) > 0.3
+		if mid then
+			Movement.climbing = true
+			local into = -mid.Normal
+			if pushing then
+				root.AssemblyLinearVelocity = Vector3.new(0, CLIMB_SPEED, 0) + into * 2
+			else
+				-- let go of W to hang on the axe
+				root.AssemblyLinearVelocity = into * 0.5 + Vector3.new(0, workspace.Gravity * dt, 0)
+			end
+		elseif feet and pushing and os.clock() > popCooldown then
+			-- top of the wall: haul yourself over the lip
+			popCooldown = os.clock() + 0.35
+			root.AssemblyLinearVelocity = flat * 14 + Vector3.new(0, 16, 0)
+		end
+	end)
+end
+
+-- Belt and braces: swallow the jump input entirely.
+UserInputService.JumpRequest:Connect(function()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Jump = false
+	end
+end)
+
+-- Hand-over-hand rope crossing, driven locally for smoothness.
+local Traverse = Remotes:WaitForChild("Traverse") :: RemoteEvent
+Traverse.OnClientEvent:Connect(function(from: Vector3, to: Vector3)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not char or not hum or not root or Movement.traversing then
+		return
+	end
+	Movement.traversing = true
+	hum.PlatformStand = true
+	local dist = (to - from).Magnitude
+	local duration = math.max(1.5, dist / 7)
+	local facing = CFrame.lookAt(from, to).Rotation
+	local t0 = os.clock()
+	while os.clock() - t0 < duration and char.Parent and hum.Health > 0 do
+		local a = (os.clock() - t0) / duration
+		-- sag in the middle like a real rope, and a little shimmy
+		local sag = math.sin(a * math.pi) * 1.2
+		local shimmy = math.sin(a * duration * 9) * 0.15
+		root.CFrame = facing + from:Lerp(to, a) - Vector3.new(0, sag - shimmy, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+		RunService.Heartbeat:Wait()
+	end
+	if char.Parent then
+		root.CFrame = facing + to + Vector3.new(0, 0.5, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+		hum.PlatformStand = false
+	end
+	Movement.traversing = false
+end)
+
+function Movement.init()
+	player.CharacterAdded:Connect(setupCharacter)
+	if player.Character then
+		task.spawn(setupCharacter, player.Character)
+	end
+end
+
+return Movement
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="25">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <float name="Gravity">196.2</float>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+  </Item>
+</roblox>
