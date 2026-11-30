@@ -442,7 +442,7 @@ end
 
 -- A car parked in the gap of the car ring with its headlights ON, aimed at the chalk
 -- circle so the fight area is properly lit (and throws long dramatic shadows).
-local function buildHeadlightCar(parent: Instance, angleDeg: number, radius: number)
+local function buildHeadlightCar(parent: Instance, angleDeg: number, radius: number, beamAngle: number?)
 	local a = math.rad(angleDeg)
 	local pos = Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
 	local cf = CFrame.lookAt(pos, Vector3.zero)
@@ -470,7 +470,7 @@ local function buildHeadlightCar(parent: Instance, angleDeg: number, radius: num
 		})
 		local beam = Instance.new("SpotLight")
 		beam.Face = Enum.NormalId.Front
-		beam.Angle = 50
+		beam.Angle = beamAngle or 50
 		beam.Range = 60
 		beam.Brightness = 7
 		beam.Color = Color3.fromRGB(255, 244, 220)
@@ -635,6 +635,9 @@ function MapBuilder.build(): Model
 		buildParking(folder("Markings"), folder("Cars"))
 		buildProps(folder("Props"))
 		buildHeadlightCar(map, 90, 34) -- parked in the gap of the car ring, nose to the circle
+		-- second car parked diagonally on the opposite side, aimed at the centre so its wide
+		-- beams catch BOTH fighters (they start at +/-9 studs on the X axis)
+		buildHeadlightCar(map, 235, 31, 62)
 	end
 	buildLights(folder("Lights"))
 	buildChalkCircle(map)
