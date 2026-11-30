@@ -12,6 +12,10 @@
 		3. overlay   holding guard / riot shield up (while the Blocking attribute is set)
 		4. action    one-shot strikes, reactions, KOs, taunts (crossfades from the current pose)
 		5. springs   procedural hit flinch on torso & head + breathing + hitstop freeze
+		6. looseness every joint channel follows the blended pose through an under-damped
+		             spring, so limbs lag, overshoot and settle (follow-through) instead of
+		             snapping rigidly; the head lags the torso, the torso lags the hips.
+		             Plus noise micro-motion, weight shifts and random idle fidgets.
 ]]
 
 local RunService = game:GetService("RunService")
@@ -58,7 +62,26 @@ type Rig = {
 	manual: boolean,
 	manualBase: string?,
 	lastPos: Vector3?,
+	sp: Pose, -- spring positions (what is actually shown)
+	sv: Pose, -- spring velocities
+	spInit: boolean,
+	nextFidget: number,
+	seed: number,
 }
+
+-- Looseness springs per joint: { angular frequency, damping ratio }. Lower damping = more
+-- overshoot / wobble. Limbs are loosest, the torso a bit firmer, the head lags most.
+local SPRING = {
+	T = { 21, 0.62 },
+	H = { 15, 0.45 },
+	RA = { 23, 0.5 },
+	LA = { 23, 0.5 },
+	RL = { 25, 0.62 },
+	LL = { 25, 0.62 },
+}
+local SPRING_POS = { 30, 0.82 } -- torso translation (kept firmer so bodies don't sink into the floor)
+local FIDGETS = { "fidget_shake_arms", "fidget_neck_roll", "fidget_bounce", "fidget_glove_adjust", "fidget_shoulder_roll" }
+local INJURY_IDLES = { head = "injured_head_idle", body = "injured_ribs_idle", larm = "injured_arm_idle", rarm = "injured_arm_idle", lleg = "injured_limp_idle", rleg = "injured_limp_idle" }
 
 local rigs: { [Model]: Rig } = {}
 
@@ -215,6 +238,11 @@ function RigAnimator.addRig(model: Model, manual: boolean?): boolean
 		manual = manual == true,
 		manualBase = nil,
 		lastPos = nil,
+		sp = newPose(),
+		sv = newPose(),
+		spInit = false,
+		nextFidget = os.clock() + 3 + math.random() * 5,
+		seed = math.random() * 100,
 	}
 	model.Destroying:Connect(function()
 		rigs[model] = nil
@@ -316,6 +344,10 @@ local function chooseBase(rig: Rig): string
 		local style = MoveData.getStyle(m:GetAttribute("Style") :: string?)
 		if m:GetAttribute("Stunned") then
 			return "stunned_loop"
+		end
+		local injury = m:GetAttribute("InjuryState")
+		if typeof(injury) == "string" and INJURY_IDLES[injury] then
+			return INJURY_IDLES[injury]
 		end
 		if style.id ~= "spartan" and m:GetAttribute("Southpaw") then
 			return "idle_southpaw"
@@ -440,7 +472,7 @@ local function step(rig: Rig, dt: number)
 		if pose then
 			rig.action = { anim = pose, t = 0, speed = 1, from = nil, fade = 0, nextName = nil, hold = true }
 		end
-	elseif rig.action and rig.action.hold and not downed and string.sub(rig.action.anim.name, 1, 7) == "downed_" then
+	elseif rig.action and rig.action.hold and not downed and (string.sub(rig.action.anim.name, 1, 7) == "downed_" or string.sub(rig.action.anim.name, 1, 5) == "dead_" or rig.action.anim.name == "injured_down_loop") then
 		rig.action = nil -- got up (server will also send the getup anim)
 	end
 
@@ -459,21 +491,74 @@ local function step(rig: Rig, dt: number)
 	H[1] += rig.headFlinch.Y
 	H[2] += rig.headFlinch.X
 	H[3] += rig.headFlinch.Z
-	if inFight and not downed then
-		-- subtle breathing & guard bob on top of the stance
-		local br = math.sin(clock * 2.4 + rig.baseT)
-		T[5] += br * 0.025
-		H[2] += br * 0.8
+	if not downed then
+		-- life: breathing, weight shifting from foot to foot and noise micro-motion
+		local sd = rig.seed
+		local br = math.sin(clock * 2.4 + sd)
+		local amp = if inFight then 1 else 0.6
+		T[5] += br * 0.025 * amp
+		H[2] += br * 0.8 * amp
+		local shift = math.sin(clock * 0.9 + sd) * amp
+		T[3] += shift * 2.2
+		T[4] += shift * 0.06
+		T[1] += math.noise(clock * 0.6, sd) * 3 * amp
+		H[1] += math.noise(clock * 0.5, sd + 7) * 6 * amp
+		H[3] += math.noise(clock * 0.5, sd + 9) * 3 * amp
+		for _, j in { "RA", "LA" } do
+			local c = out[j]
+			c[1] += math.noise(clock * 0.8, sd + (if j == "RA" then 3 else 5)) * 4 * amp
+			c[2] += math.noise(clock * 0.7, sd + (if j == "RA" then 11 else 13)) * 3 * amp
+		end
+		-- counter-rotate the torso against the legs while moving (hips lead, shoulders follow)
+		if rig.locoW > 0.05 then
+			T[1] += math.sin(rig.locoT * math.pi * 2) * 6 * rig.locoW
+		end
+		-- random idle fidgets when standing still with nothing else going on
+		if not rig.manual and not rig.action and speed < 1 and not blocking and clock > rig.nextFidget then
+			rig.nextFidget = clock + 5 + math.random() * 7
+			if not model:GetAttribute("Stunned") then
+				RigAnimator.play(model, FIDGETS[math.random(1, #FIDGETS)], 1)
+			end
+		end
+	end
+
+	-- 6. looseness springs: show a spring-smoothed version of the target pose
+	local sp, sv = rig.sp, rig.sv
+	if not rig.spInit then
+		copyInto(sp, out)
+		rig.spInit = true
+	elseif not frozen then
+		local steps = math.clamp(math.ceil(dt / (1 / 120)), 1, 6)
+		local h = math.min(dt, 0.1) / steps
+		for _ = 1, steps do
+			for _, j in JOINTS do
+				local tc, pc, vc = out[j], sp[j], sv[j]
+				local cfg = SPRING[j]
+				for i = 1, CHANNELS[j] do
+					local w, z = cfg[1], cfg[2]
+					local err: number
+					if j == "T" and i >= 4 then
+						w, z = SPRING_POS[1], SPRING_POS[2]
+						err = tc[i] - pc[i]
+					else
+						err = wrap(tc[i] - pc[i])
+					end
+					local acc = w * w * err - 2 * z * w * vc[i]
+					vc[i] += acc * h
+					pc[i] += vc[i] * h
+				end
+			end
+		end
 	end
 
 	-- apply
 	local m = rig.motors
-	m.T.Transform = torsoCF(T)
-	m.H.Transform = headCF(H)
-	m.RA.Transform = rightLimbCF(out.RA)
-	m.LA.Transform = leftLimbCF(out.LA)
-	m.RL.Transform = rightLimbCF(out.RL)
-	m.LL.Transform = leftLimbCF(out.LL)
+	m.T.Transform = torsoCF(sp.T)
+	m.H.Transform = headCF(sp.H)
+	m.RA.Transform = rightLimbCF(sp.RA)
+	m.LA.Transform = leftLimbCF(sp.LA)
+	m.RL.Transform = rightLimbCF(sp.RL)
+	m.LL.Transform = leftLimbCF(sp.LL)
 end
 
 function RigAnimator.init()

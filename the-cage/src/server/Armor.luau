@@ -50,10 +50,43 @@ local function sphereMesh(p: BasePart, scale: Vector3)
 	m.Parent = p
 end
 
+-- DogFight: brass knuckles on both fists (4 finger rings + palm bar, polished brass)
+function Armor.equipKnuckles(model: Model)
+	local old = model:FindFirstChild("BrassKnuckles")
+	if old then
+		old:Destroy()
+	end
+	local kit = Instance.new("Model")
+	kit.Name = "BrassKnuckles"
+	local BRASS = Color3.fromRGB(196, 152, 66)
+	for _, armName in { "Left Arm", "Right Arm" } do
+		local arm = model:FindFirstChild(armName) :: BasePart?
+		if arm then
+			for i = 0, 3 do
+				local ring = mk("KnuckleRing", Vector3.new(0.2, 0.3, 0.3), BRASS, Enum.Material.Metal, { Reflectance = 0.35 })
+				ring.Shape = Enum.PartType.Cylinder
+				weld(arm, ring, CFrame.new(-0.36 + i * 0.24, -0.93, -0.36))
+				ring.Parent = kit
+			end
+			local bar = mk("KnuckleBar", Vector3.new(0.95, 0.16, 0.18), BRASS, Enum.Material.Metal, { Reflectance = 0.35 })
+			weld(arm, bar, CFrame.new(0, -0.98, -0.18))
+			bar.Parent = kit
+			local grip = mk("KnuckleGrip", Vector3.new(0.7, 0.1, 0.14), BRASS:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal, { Reflectance = 0.25 })
+			weld(arm, grip, CFrame.new(0, -0.72, 0.1))
+			grip.Parent = kit
+		end
+	end
+	kit.Parent = model
+end
+
 function Armor.remove(model: Model)
 	local kit = model:FindFirstChild("SpartanKit")
 	if kit then
 		kit:Destroy()
+	end
+	local knuckles = model:FindFirstChild("BrassKnuckles")
+	if knuckles then
+		knuckles:Destroy()
 	end
 	model:SetAttribute("Helmet", nil)
 	model:SetAttribute("Vest", nil)
@@ -144,14 +177,52 @@ function Armor.equip(model: Model)
 	end
 	vest:SetAttribute("ArmorPiece", "Vest")
 
-	-- HELMET
-	local helmet = mk("Helmet", Vector3.new(1.4, 1.2, 1.4), Color3.fromRGB(16, 17, 20), Enum.Material.SmoothPlastic, { Reflectance = 0.15 })
-	sphereMesh(helmet, Vector3.new(1.0, 1.0, 1.05))
-	weld(head, helmet, CFrame.new(0, 0.28, 0.05))
+	-- HELMET: multi-piece riot helmet. Every piece is welded to the shell (and only the shell
+	-- to the head), so when it breaks the whole helmet flies off as one object.
+	local BLACK = Color3.fromRGB(16, 17, 20)
+	local shellCF = CFrame.new(0, 0.26, 0.06)
+	local helmet = mk("Helmet", Vector3.new(1.56, 1.36, 1.62), BLACK, Enum.Material.SmoothPlastic, { Reflectance = 0.22 })
+	sphereMesh(helmet, Vector3.new(1, 1, 1))
+	weld(head, helmet, shellCF)
 	helmet.Parent = kit
-	local visor = mk("HelmetVisor", Vector3.new(1.3, 0.62, 0.1), Color3.fromRGB(120, 140, 150), Enum.Material.Glass, { Transparency = 0.55, Reflectance = 0.4 })
-	weld(head, visor, CFrame.new(0, 0.05, -0.68) * CFrame.Angles(math.rad(-8), 0, 0))
-	visor.Parent = kit
+	local function hp(name: string, size: Vector3, color: Color3, material: Enum.Material, headCF: CFrame, mesh: Enum.MeshType?, props: { [string]: any }?)
+		local p = mk(name, size, color, material, props)
+		if mesh then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = mesh
+			m.Parent = p
+		end
+		weld(helmet, p, shellCF:Inverse() * headCF)
+		p.Parent = kit
+		return p
+	end
+	-- raised crown ridge running front to back
+	hp("HelmetRidge", Vector3.new(0.2, 0.16, 1.45), Color3.fromRGB(28, 29, 33), Enum.Material.SmoothPlastic, CFrame.new(0, 0.93, 0.08), Enum.MeshType.Sphere)
+	-- rubber brow rim / brim
+	hp("HelmetRim", Vector3.new(1.62, 0.12, 1.7), Color3.fromRGB(10, 10, 12), Enum.Material.Rubber, CFrame.new(0, 0.18, 0.04), Enum.MeshType.Cylinder)
+	-- ear guards
+	for _, sx in { -1, 1 } do
+		hp("HelmetEar", Vector3.new(0.28, 0.72, 0.74), BLACK, Enum.Material.SmoothPlastic, CFrame.new(sx * 0.74, -0.02, 0.08), Enum.MeshType.Sphere, { Reflectance = 0.15 })
+		-- visor hinge bolt
+		hp("HelmetBolt", Vector3.new(0.1, 0.16, 0.16), Color3.fromRGB(170, 172, 178), Enum.Material.Metal, CFrame.new(sx * 0.83, 0.12, -0.18) * CFrame.Angles(0, 0, 0), Enum.MeshType.Cylinder)
+		-- side visor panel (angled to wrap round the face)
+		hp("HelmetVisor", Vector3.new(0.5, 0.88, 0.05), Color3.fromRGB(110, 130, 145), Enum.Material.Glass, CFrame.new(sx * 0.56, -0.08, -0.6) * CFrame.Angles(math.rad(-5), math.rad(sx * -38), 0), nil, { Transparency = 0.55, Reflectance = 0.45 })
+		-- chin strap
+		hp("HelmetStrap", Vector3.new(0.06, 0.62, 0.07), Color3.fromRGB(20, 20, 22), Enum.Material.Fabric, CFrame.new(sx * 0.5, -0.5, -0.12) * CFrame.Angles(0, 0, math.rad(sx * 28)))
+	end
+	-- centre visor panel
+	hp("HelmetVisor", Vector3.new(0.78, 0.9, 0.05), Color3.fromRGB(110, 130, 145), Enum.Material.Glass, CFrame.new(0, -0.08, -0.76) * CFrame.Angles(math.rad(-6), 0, 0), nil, { Transparency = 0.55, Reflectance = 0.45 })
+	-- visor top frame
+	hp("HelmetVisorFrame", Vector3.new(1.42, 0.11, 0.12), Color3.fromRGB(12, 12, 14), Enum.Material.Rubber, CFrame.new(0, 0.38, -0.7))
+	-- chin cup
+	hp("HelmetChin", Vector3.new(0.55, 0.08, 0.3), Color3.fromRGB(20, 20, 22), Enum.Material.Fabric, CFrame.new(0, -0.72, -0.36))
+	-- padded rear neck guard (two layered flaps)
+	hp("HelmetNeck", Vector3.new(1.3, 0.5, 0.12), Color3.fromRGB(26, 28, 32), Enum.Material.Fabric, CFrame.new(0, -0.32, 0.72) * CFrame.Angles(math.rad(16), 0, 0))
+	hp("HelmetNeck", Vector3.new(1.2, 0.36, 0.1), Color3.fromRGB(34, 36, 40), Enum.Material.Fabric, CFrame.new(0, -0.62, 0.8) * CFrame.Angles(math.rad(22), 0, 0))
+	-- vents on the crown
+	for i = -1, 1 do
+		hp("HelmetVent", Vector3.new(0.08, 0.04, 0.3), Color3.fromRGB(4, 4, 5), Enum.Material.SmoothPlastic, CFrame.new(i * 0.26, 0.86, -0.18) * CFrame.Angles(math.rad(-30), 0, 0))
+	end
 	helmet:SetAttribute("ArmorPiece", "Helmet")
 
 	kit.Parent = model
@@ -165,24 +236,30 @@ local function breakPiece(model: Model, pieceName: string, dir: Vector3)
 	if not kit then
 		return
 	end
-	local related = if pieceName == "Helmet" then { "Helmet", "HelmetVisor" } else { "Vest", "VestStrap", "VestPouch" }
-	local set = {}
-	for _, n in related do
-		set[n] = true
-	end
+	local prefix = pieceName -- "Helmet" or "Vest": every part whose name starts with it
+	local root: BasePart? = nil
 	for _, p in kit:GetChildren() do
-		if p:IsA("BasePart") and set[p.Name] then
-			local w = p:FindFirstChild("ArmorWeld")
-			if w then
-				w:Destroy()
+		if p:IsA("BasePart") and string.sub(p.Name, 1, #prefix) == prefix then
+			local w = p:FindFirstChild("ArmorWeld") :: Weld?
+			if pieceName == "Vest" or p.Name == "Helmet" then
+				if w then
+					w:Destroy() -- detach from the body (helmet sub-parts stay welded to the shell)
+				end
+				p.CanCollide = true
+				p.Massless = false
+				if p.Name == "Helmet" then
+					root = p
+				else
+					p.AssemblyLinearVelocity = dir * 30 + Vector3.new(math.random(-8, 8), 22, math.random(-8, 8))
+				end
 			end
 			p.Parent = workspace
-			p.CanCollide = true
-			p.Massless = false
-			p.AssemblyLinearVelocity = dir * 30 + Vector3.new(math.random(-8, 8), 22, math.random(-8, 8))
-			p.AssemblyAngularVelocity = Vector3.new(math.random(-12, 12), math.random(-12, 12), math.random(-12, 12))
-			Debris:AddItem(p, 10)
+			Debris:AddItem(p, 12)
 		end
+	end
+	if root then
+		root.AssemblyLinearVelocity = dir * 34 + Vector3.new(math.random(-6, 6), 26, math.random(-6, 6))
+		root.AssemblyAngularVelocity = Vector3.new(math.random(-14, 14), math.random(-14, 14), math.random(-14, 14))
 	end
 end
 

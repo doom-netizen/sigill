@@ -37,6 +37,7 @@ local timerLabel: TextLabel
 local special: TextLabel
 local toastHolder: Frame
 local results: Frame
+local adrenaline: Frame? = nil
 
 type Side = {
 	frame: Frame,
@@ -181,6 +182,9 @@ function HUD.build()
 
 	edge = UI.vignette(gui, Color3.fromRGB(200, 0, 0), 0.22, 0.2)
 	edge.Visible = false
+	local adr = UI.vignette(gui, Color3.fromRGB(150, 0, 10), 0.16, 0.3)
+	adr.Visible = false
+	adrenaline = adr
 
 	fight = UI.new("Frame", { Name = "Fight", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = gui })
 	-- dark top band so the bars read over bright lights
@@ -293,13 +297,14 @@ function HUD.update()
 	for sideIdx, slotIdx in order do
 		local slot = m.slots[slotIdx]
 		local model = slot.model :: Model?
-		local hp = if model then (model:GetAttribute("HP") or Config.MAX_HP) :: number else 0
+		local maxHp = if model then (model:GetAttribute("MaxHP") or Config.MAX_HP) :: number else Config.MAX_HP
+		local hp = if model then (model:GetAttribute("HP") or maxHp) :: number else 0
 		local st = if model then (model:GetAttribute("Stamina") or Config.MAX_STAMINA) :: number else 0
 		if fight.Visible then
 			local s = sides[sideIdx]
 			s.name.Text = string.upper(slot.name)
 			s.sub.Text = slot.rank .. "  ·  " .. slot.styleName
-			local frac = hp / Config.MAX_HP
+			local frac = hp / maxHp
 			if math.abs(frac - s.lastHP) > 0.001 then
 				s.setHP(frac)
 				s.lastHP = frac
@@ -314,18 +319,30 @@ function HUD.update()
 				local vest = model:GetAttribute("Vest") or 0
 				s.armor.Text = ("HELMET %s   VEST %s"):format(if helm > 0 then tostring(math.ceil(helm)) else "<font color=\"#c41c1c\">BROKEN</font>", if vest > 0 then tostring(math.ceil(vest)) else "<font color=\"#c41c1c\">BROKEN</font>")
 				s.armor.RichText = true
+			elseif model and model:GetAttribute("Rules") == "dogfight" then
+				-- injury readout: each region turns from white to red as it nears SERIOUS
+				local parts = {}
+				for _, k in { "head", "body", "larm", "rarm", "lleg", "rleg" } do
+					local v = (model:GetAttribute("Inj_" .. k) or 0) :: number
+					local frac = math.clamp(v / (Config.INJURY_LIMITS :: any)[k], 0, 1)
+					local c = Color3.fromRGB(230, 230, 225):Lerp(Color3.fromRGB(230, 30, 30), frac)
+					local label = ({ head = "HEAD", body = "RIBS", larm = "L.ARM", rarm = "R.ARM", lleg = "L.LEG", rleg = "R.LEG" })[k]
+					table.insert(parts, ("<font color=\"#%s\">%s %d%%</font>"):format(c:ToHex(), label, math.floor(frac * 100)))
+				end
+				s.armor.Text = table.concat(parts, "  ")
+				s.armor.RichText = true
 			else
 				s.armor.Text = ""
 			end
 		end
 		if spectate.Visible then
 			specSides[sideIdx].name.Text = string.upper(slot.name)
-			specSides[sideIdx].set(hp / Config.MAX_HP, true)
+			specSides[sideIdx].set(hp / maxHp, true)
 		end
 	end
 
 	-- round + timer
-	roundLabel.Text = (if m.mode == "spartan" then "SPARTAN · " else "") .. "ROUND " .. tostring(m.round)
+	roundLabel.Text = if m.mode == "dogfight" then "DOGFIGHT · TO THE DEATH" else (if m.mode == "spartan" then "SPARTAN · " else "") .. "ROUND " .. tostring(m.round)
 	local now = workspace:GetServerTimeNow()
 	if m.state == "fight" then
 		local left = math.max(0, m.endsAt - now)
@@ -339,15 +356,15 @@ function HUD.update()
 		local prev = lastState
 		lastState = m.state
 		if m.state == "intro" then
-			HUD.announce(if m.round == 1 then (if m.mode == "spartan" then "SPARTAN" else "FIGHT CLUB") else "ROUND " .. m.round, C.Chalk, 2)
+			HUD.announce(if m.round == 1 then (if m.mode == "spartan" then "SPARTAN" elseif m.mode == "dogfight" then "DOGFIGHT" else "FIGHT CLUB") else "ROUND " .. m.round, if m.mode == "dogfight" then C.Blood else C.Chalk, 2)
 			InputController.resetLocal()
 		elseif m.state == "fight" and prev == "countdown" then
 			HUD.announce("FIGHT!", C.Accent, 0.8)
 		elseif m.state == "roundEnd" or m.state == "matchEnd" then
 			local r = m.lastResult
 			if r then
-				local txt = if r.method == "KO" then "K.O." elseif r.method == "RING OUT" then "RING OUT!" elseif r.method == "FORFEIT" then "FORFEIT" else "DECISION"
-				HUD.announce(txt, if r.method == "KO" then C.Blood else C.Accent, 2.2)
+				local txt = if r.method == "KO" then "K.O." elseif r.method == "RING OUT" then "RING OUT!" elseif r.method == "FORFEIT" then "FORFEIT" elseif r.method == "DEATH" then "DEAD" elseif r.method == "SERIOUS INJURY" then (m.injuryText or "CAN'T CONTINUE") else "DECISION"
+				HUD.announce(txt, if r.method == "KO" or r.method == "DEATH" or r.method == "SERIOUS INJURY" then C.Blood else C.Accent, 2.6)
 			end
 			if m.state == "matchEnd" and m.final then
 				task.delay(2.4, function()
@@ -366,11 +383,26 @@ function HUD.update()
 		lastCountdown = -1
 	end
 
+	-- DogFight adrenaline: a red heartbeat pulse at the screen edges
+	if adrenaline then
+		local on = fight.Visible and m.mode == "dogfight" and m.state == "fight"
+		adrenaline.Visible = on
+		if on then
+			local beat = os.clock() % 0.8
+			local pulse = math.max(0, 1 - beat / 0.18) + math.max(0, 1 - math.abs(beat - 0.26) / 0.12) * 0.6
+			for _, f in adrenaline:GetChildren() do
+				if f:IsA("Frame") then
+					f.BackgroundTransparency = 1 - math.clamp(pulse, 0, 1) * 0.35
+				end
+			end
+		end
+	end
+
 	-- knockdown count + get-up meter
 	local anyDown = false
 	for i = 1, 2 do
 		local model = modelOf(i)
-		if model and model:GetAttribute("Downed") and m.state == "fight" then
+		if model and model:GetAttribute("Downed") and m.state == "fight" and model:GetAttribute("Rules") ~= "dogfight" then
 			anyDown = true
 			local at = (model:GetAttribute("DownedAt") or now) :: number
 			local remain = Config.KO_COUNT_SECONDS - (now - at)
@@ -397,7 +429,7 @@ function HUD.update()
 	if fight.Visible and root and m.state == "fight" then
 		local d = Vector2.new(root.Position.X - Config.ARENA_CENTER.X, root.Position.Z - Config.ARENA_CENTER.Z).Magnitude
 		local gap = Config.RING_RADIUS - d
-		edge.Visible = gap < 4.5
+		edge.Visible = gap < 4.5 and m.mode ~= "dogfight"
 		if edge.Visible then
 			local k = math.clamp(1 - gap / 4.5, 0, 1)
 			for _, f in edge:GetChildren() do
@@ -406,8 +438,9 @@ function HUD.update()
 				end
 			end
 		end
-		local hp = ((myChar :: Model):GetAttribute("HP") or Config.MAX_HP) :: number
-		FX.setHealthGrade(hp / Config.MAX_HP, (myChar :: Model):GetAttribute("Downed") == true)
+		local myMax = ((myChar :: Model):GetAttribute("MaxHP") or Config.MAX_HP) :: number
+		local hp = ((myChar :: Model):GetAttribute("HP") or myMax) :: number
+		FX.setHealthGrade(hp / myMax, (myChar :: Model):GetAttribute("Downed") == true)
 		local cd = InputController.cooldownRemaining()
 		special.Text = "LMB light · RMB heavy · E kick · R signature" .. (if cd > 0 then (" (%.1fs)"):format(cd) else " READY") .. " · hold F guard (tap to PARRY) · Q dodge · A/D move · W/S circle"
 	else

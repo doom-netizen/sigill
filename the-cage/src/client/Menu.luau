@@ -108,8 +108,8 @@ end
 ---------------------------------------------------------------------------
 -- PLAY page
 ---------------------------------------------------------------------------
-local MODE_IDS = { "fightclub", "spartan" }
-local MODE_NAMES = { "FIGHT CLUB", "SPARTAN" }
+local MODE_IDS = { "fightclub", "spartan", "dogfight" }
+local MODE_NAMES = { "FIGHT CLUB", "SPARTAN", "DOGFIGHT" }
 local DIFFS = { "easy", "normal", "hard", "brutal" }
 local DIFF_NAMES = { "ROOKIE", "REGULAR", "VETERAN", "KING OF B3" }
 
@@ -120,7 +120,7 @@ local renderLobby: () -> ()
 local function buildPlay()
 	local page = newPage("PLAY")
 	UI.list(Enum.FillDirection.Vertical, 16).Parent = page
-	heading(page, "STEP INTO THE CAGE", "Two fighters. One chalk circle. Touch the line or stay down for 7 seconds and you lose.", 1)
+	heading(page, "STEP INTO THE CAGE", "FIGHT CLUB & SPARTAN: touch the chalk or stay down 7s and you lose.   DOGFIGHT: caged, brass knuckles, adrenaline - to the death.", 1)
 
 	local row = UI.new("Frame", { Size = UDim2.new(1, 0, 0, 330), BackgroundTransparency = 1, LayoutOrder = 2, Parent = page })
 	UI.list(Enum.FillDirection.Horizontal, 16).Parent = row
@@ -206,7 +206,7 @@ local function buildPlay()
 			local slot = UI.new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = C.PanelLight, LayoutOrder = 2 + i, Parent = lobbyPanel, [UI.Children] = { UI.corner(4) } })
 			UI.text({ Text = if m then ("<b>%s</b>  <font color=\"#8c8a84\">%s · %s</font>%s"):format(m.name, m.rank, m.style, if m.host then "  <font color=\"#ff9428\">HOST</font>" else "") else "<font color=\"#5a5a5e\">Waiting for opponent...</font>", TextSize = 14, Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(12, 0), Parent = slot })
 		end
-		local modeIdx = if l.mode == "spartan" then 2 else 1
+		local modeIdx = if l.mode == "spartan" then 2 elseif l.mode == "dogfight" then 3 else 1
 		local seg = UI.segmented(MODE_NAMES, modeIdx, function(i)
 			LobbyRemote:FireServer("lobbyConfig", { mode = MODE_IDS[i] })
 		end, 250)

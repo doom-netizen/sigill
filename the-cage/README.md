@@ -37,6 +37,7 @@ Access to API Services*. Without DataStores the game still works, but profiles o
 |---|---|
 | **Fight Club** | Bare-knuckle fight with your chosen style. **1 round** or **best of 3**. |
 | **Spartan** | Both fighters get a **baton, riot shield, vest and helmet**. The vest and helmet absorb damage but break easily, then fly off. The shield blocks 95% from the front and has a longer parry window. |
+| **DogFight** | The chalk circle is replaced by a **chain-link cage** (posts, rails, barbed wire). Both fighters wear **brass knuckles** (+5% punch and elbow damage, and they split skin) and take a **shot of adrenaline** in the intro: 140 HP, moves cost 40% less stamina, 40% faster stamina regen, less hitstun. There are no ring-outs and no 7-second count. **It only ends by DEATH or a SERIOUS INJURY** (fractured skull, broken ribs, a shattered arm or a broken leg). The HUD shows how close each body region is to giving out. |
 | **Training** | You vs a bot at 4 levels (Rookie, Regular, Veteran, King of B3) in either mode. Gives small REP so bots can't be farmed. |
 
 Main menu > **PLAY** has:
@@ -81,10 +82,18 @@ numbers (1-2, 1-2-3, 1-2-5, 1-1-2, 1-4, body shots), Muay Thai's 1-2-kick, elbow
 clinch, and Dutch kickboxing's 1-2-3-low-kick. Brawler, Karate and MMA are also included.
 Every move and combo is listed in the **MOVES** menu.
 
-**169 animations** (127 hand-keyed plus 42 mirrored left/right variants) live in
+**204 animations** (161 hand-keyed plus 43 mirrored left/right variants) live in
 `src/shared/AnimationLibrary.luau`. They cover stances, locomotion, punches, kicks, knees, elbows,
 headbutts, baton and shield attacks, blocks, parries, slips, weaves, hit reactions, knockdowns,
-get-ups, taunts, intros and victory/defeat poses. They are **procedural**: keyframed R6 poses that
+get-ups, taunts, intros and victory/defeat poses. Since this update there are also heavy and
+"rocked" reactions, doubling over, knee buckles, injury stances (limping, clutching ribs, a dead
+arm, dazed), serious-injury collapses, four deaths, the adrenaline shot, cage taunts and idle fidgets.
+
+**Loose, not stiff:** every joint follows its pose through an under-damped spring. Limbs lag,
+overshoot and settle, the head trails the torso, and the torso counter-rotates against the
+hips. On top of that come breathing, weight shifting, noise micro-motion and random fidgets.
+Tune the feel in `SPRING` at the top of `RigAnimator.luau`: lower damping means a looser,
+wobblier fighter. They are **procedural**: keyframed R6 poses that
 the client animator writes straight into each `Motor6D.Transform`. Nothing needs uploading,
 they work the moment the place opens, and the server reads the same data for exact hit timing.
 Southpaw (Settings) mirrors every strike.
@@ -96,7 +105,13 @@ Southpaw (Settings) mirrors every strike.
   repeat hits, **cuts** with dark cores and blood trickling down (elbows, headbutts, batons),
   and baton **welts**. Head damage builds up progressively into black eyes, a split lip,
   a bloody nose and swelling.
-- **Dents** with bright rims and scratches appear on helmets and vests, until they break.
+- **Dents in the body:** heavy blunt blows leave hollow impact craters on the torso and limbs.
+  Blocking bruises your forearms, and landing punches bloodies your own fists.
+- Head blood runs down onto the shirt. Bleeding wounds drip constantly, and a **blood pool**
+  spreads under anyone lying on the floor. Big hits throw streams that paint long streaks.
+- **Dents** appear on the vest and as real 3D craters on the riot helmet. The helmet has a
+  shell, crown ridge, brow rim, ear guards, a curved 3-panel visor with hinge bolts, a neck
+  guard, a chin strap and vents, and it flies off in one piece when it breaks.
 
 ---
 

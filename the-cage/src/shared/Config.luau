@@ -63,6 +63,28 @@ Config.ROUND_END_SECONDS = 4.5
 Config.MATCH_END_SECONDS = 7
 Config.ROUND_TIME_LIMIT = 180 -- safety valve: after this the round is decided on damage dealt
 
+-- DogFight mode --------------------------------------------------------------
+-- A chain-link cage replaces the chalk circle. Both fighters wear brass knuckles and get
+-- a shot of adrenaline. No ring-outs, no 7-second count: it ends by DEATH or SERIOUS INJURY.
+Config.DOGFIGHT_HP = 140
+Config.BRASS_KNUCKLE_MULT = 1.05 -- punches / elbows deal 5% more damage
+Config.ADRENALINE_STAMINA_COST = 0.6 -- endurance: moves cost less
+Config.ADRENALINE_REGEN = 1.4 -- stamina refills faster
+Config.ADRENALINE_HITSTUN = 0.85 -- shrug hits off quicker
+Config.FENCE_RADIUS_PAD = 0.6 -- fence sits just outside where the chalk line was
+Config.FENCE_HEIGHT = 9
+-- Accumulated damage per body region before a fighter is SERIOUSLY INJURED (DogFight loss).
+-- In every mode, heavily injured regions also change how you stand and move.
+Config.INJURY_LIMITS = { head = 75, body = 95, larm = 60, rarm = 60, lleg = 55, rleg = 55 }
+Config.INJURY_NAMES = {
+	head = "FRACTURED SKULL",
+	body = "BROKEN RIBS",
+	larm = "SHATTERED LEFT ARM",
+	rarm = "SHATTERED RIGHT ARM",
+	lleg = "BROKEN LEFT LEG",
+	rleg = "BROKEN RIGHT LEG",
+}
+
 -- Ranking -----------------------------------------------------------------
 Config.POINTS = {
 	WIN = 30,

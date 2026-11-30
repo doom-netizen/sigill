@@ -617,6 +617,111 @@ local function buildChalkCircle(parent: Instance)
 	circle.Parent = parent
 end
 
+
+---------------------------------------------------------------------------
+-- DogFight cage: chain-link fence standing where the chalk line is
+---------------------------------------------------------------------------
+local function buildFence(): Model
+	local cage = Instance.new("Model")
+	cage.Name = "DogFightCage"
+	local R = Config.RING_RADIUS + Config.FENCE_RADIUS_PAD
+	local H = Config.FENCE_HEIGHT
+	local POSTS = 20
+	local STEEL = Color3.fromRGB(118, 122, 126)
+	local WIRE = Color3.fromRGB(150, 154, 158)
+	local function cyl(a: Vector3, b: Vector3, d: number, color: Color3, name: string, mat: Enum.Material?)
+		local len = (b - a).Magnitude
+		-- cylinders run along X, so aim X from a to b
+		local cf = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
+		return part(cage, { Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(len, d, d), CFrame = cf, Color = color, Material = mat or Enum.Material.Metal, CanCollide = false, CanQuery = false })
+	end
+	local corners = {}
+	for i = 0, POSTS - 1 do
+		local a = (i / POSTS) * math.pi * 2
+		corners[i] = Vector3.new(math.cos(a) * R, 0, math.sin(a) * R)
+	end
+	for i = 0, POSTS - 1 do
+		local p0 = corners[i]
+		local p1 = corners[(i + 1) % POSTS]
+		-- post with a cap, slightly cranked inward at the top for the barbed wire arm
+		cyl(p0, p0 + Vector3.new(0, H, 0), 0.38, STEEL, "Post")
+		local inward = -Vector3.new(p0.X, 0, p0.Z).Unit
+		cyl(p0 + Vector3.new(0, H, 0), p0 + Vector3.new(0, H + 1.1, 0) + inward * 0.9, 0.16, STEEL, "BarbArm")
+		part(cage, { Name = "PostCap", Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), Position = p0 + Vector3.new(0, H, 0), Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false })
+		-- rails
+		for _, y in { 0.3, H * 0.5, H - 0.1 } do
+			cyl(p0 + Vector3.new(0, y, 0), p1 + Vector3.new(0, y, 0), 0.18, STEEL, "Rail")
+		end
+		-- barbed wire strands along the top arms
+		local inward1 = -Vector3.new(p1.X, 0, p1.Z).Unit
+		for k = 1, 3 do
+			local f = k / 3
+			cyl(p0 + Vector3.new(0, H + 1.1 * f, 0) + inward * 0.9 * f, p1 + Vector3.new(0, H + 1.1 * f, 0) + inward1 * 0.9 * f, 0.05, Color3.fromRGB(90, 92, 95), "Barbed")
+		end
+		-- chain link: two families of diagonal wires clipped to the panel rectangle
+		local along = p1 - p0
+		local W = along.Magnitude
+		local u = along.Unit
+		local spacing = 0.85
+		for _, slope in { 1, -1 } do
+			local c = -H
+			while c < W do
+				-- line: x = c + slope*y  (slope 1) or x = c + (H - y) (slope -1), clipped to 0..W, 0..H
+				local y0, y1 = 0, H
+				local function xAt(y: number): number
+					return if slope == 1 then c + y else c + (H - y)
+				end
+				-- clip y so x stays in [0, W]
+				local ya, yb = y0, y1
+				if slope == 1 then
+					ya = math.max(y0, -c)
+					yb = math.min(y1, W - c)
+				else
+					ya = math.max(y0, H - (W - c))
+					yb = math.min(y1, H + c)
+				end
+				if yb - ya > 0.2 then
+					local a3 = p0 + u * xAt(ya) + Vector3.new(0, ya, 0)
+					local b3 = p0 + u * xAt(yb) + Vector3.new(0, yb, 0)
+					local w = cyl(a3, b3, 0.045, WIRE, "ChainLink", Enum.Material.Metal)
+					w.CastShadow = true -- diamond shadows across the floor under the lamp
+				end
+				c += spacing
+			end
+		end
+		-- invisible solid wall for this panel (non-queryable so blood rays/camera ignore it)
+		part(cage, { Name = "CageWall", Size = Vector3.new(W + 0.2, H + 1.5, 0.6), CFrame = CFrame.lookAt((p0 + p1) / 2 + Vector3.new(0, (H + 1.5) / 2, 0), (p0 + p1) / 2 + Vector3.new(0, (H + 1.5) / 2, 0) + u:Cross(Vector3.yAxis)) , Transparency = 1, CanCollide = true, CanQuery = false, CastShadow = false })
+	end
+	-- dark scuffed mat of grime where the chalk used to be
+	part(cage, { Name = "Grime", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.02, R * 2 - 1, R * 2 - 1), CFrame = CFrame.new(0, 0.012, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(40, 38, 36), Material = Enum.Material.Concrete, Transparency = 0.55, CanCollide = false, CanQuery = false, CastShadow = false })
+	return cage
+end
+
+local stash: Folder? = nil
+-- Swap the arena between the chalk circle (fightclub / spartan) and the cage (dogfight)
+function MapBuilder.setArena(mode: string)
+	if not map or not stash then
+		return
+	end
+	local circle = map:FindFirstChild("ChalkCircle") or stash:FindFirstChild("ChalkCircle")
+	local cage = map:FindFirstChild("DogFightCage") or stash:FindFirstChild("DogFightCage")
+	if mode == "dogfight" then
+		if circle then
+			circle.Parent = stash
+		end
+		if cage then
+			cage.Parent = map
+		end
+	else
+		if cage then
+			cage.Parent = stash
+		end
+		if circle then
+			circle.Parent = map
+		end
+	end
+	workspace:SetAttribute("Arena", if mode == "dogfight" then "cage" else "circle")
+end
 ---------------------------------------------------------------------------
 function MapBuilder.build(): Model
 	map = Instance.new("Model")
@@ -635,12 +740,14 @@ function MapBuilder.build(): Model
 		buildParking(folder("Markings"), folder("Cars"))
 		buildProps(folder("Props"))
 		buildHeadlightCar(map, 90, 34) -- parked in the gap of the car ring, nose to the circle
-		-- second car parked diagonally on the opposite side, aimed at the centre so its wide
-		-- beams catch BOTH fighters (they start at +/-9 studs on the X axis)
-		buildHeadlightCar(map, 235, 31, 62)
 	end
 	buildLights(folder("Lights"))
 	buildChalkCircle(map)
+	local st = Instance.new("Folder")
+	st.Name = "ArenaStash"
+	st.Parent = ServerStorage
+	stash = st
+	buildFence().Parent = st
 
 	map.Parent = workspace
 	return map

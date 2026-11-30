@@ -3,6 +3,8 @@
 	Queue + match flow for the single chalk circle.
 	Modes:
 		fightclub  - 1 round or best of 3 (first to 2)
+		dogfight   - chain-link cage instead of the chalk, brass knuckles (+5%), adrenaline;
+		             one fight to DEATH or SERIOUS INJURY (no ring-outs, no 7 s count)
 		spartan    - baton, riot shield, breakable vest + helmet (1 round or best of 3)
 		training   - you vs a bot (any mode rules, reduced REP)
 	A round ends when a fighter:
@@ -47,6 +49,7 @@ type Match = {
 	roundStartedAt: number,
 	lastResult: { winner: number, method: string }?,
 	final: { [string]: any }?,
+	injuryText: string?,
 }
 
 local MatchService = {}
@@ -106,6 +109,7 @@ local function snapshot(): { [string]: any }
 		timeLimit = Config.ROUND_TIME_LIMIT,
 		lastResult = m.lastResult,
 		final = m.final,
+		injuryText = m.injuryText,
 		queue = q,
 	}
 end
@@ -163,6 +167,12 @@ local function cleanup(m: Match)
 			s.model:Destroy()
 		end
 	end
+	for _, s in m.slots do
+		if s.player and s.model.Parent then
+			AnimRemote:FireAllClients(s.model, "__stop", 1)
+		end
+	end
+	MapBuilder.setArena("fightclub")
 	current = nil
 	broadcast()
 end
@@ -188,6 +198,8 @@ local function award(m: Match, winnerIdx: number, method: string)
 			end
 			if method == "KO" then
 				delta += P.KO_BONUS
+			elseif method == "DEATH" or method == "SERIOUS INJURY" then
+				delta += P.KO_BONUS + 4
 			elseif method == "RING OUT" then
 				delta += P.RINGOUT_BONUS
 			end
@@ -238,7 +250,7 @@ local function endRound(m: Match, loserIdx: number, method: string)
 	anim(winner.model, victory[math.random(1, #victory)])
 	if method == "RING OUT" then
 		anim(loser.model, "ringout_stumble")
-	elseif method ~= "KO" then
+	elseif method == "DECISION" or method == "FORFEIT" then
 		anim(loser.model, "defeat_head_shake")
 	end
 	notify(("%s WINS BY %s"):format(string.upper(winner.name), method))
@@ -289,8 +301,8 @@ nextRound = function(m: Match)
 	end)
 end
 
-local function buildSlot(player: Player?, model: Model, styleId: string, southpaw: boolean, armored: boolean, name: string): Slot
-	local fighter = CombatService.register(model, player, styleId, southpaw, armored)
+local function buildSlot(player: Player?, model: Model, styleId: string, southpaw: boolean, armored: boolean, name: string, rules: string?): Slot
+	local fighter = CombatService.register(model, player, styleId, southpaw, armored, rules)
 	model:SetAttribute("InMatch", true)
 	CharacterService.setGroup(model, true)
 	Wounds.clear(model)
@@ -299,6 +311,11 @@ end
 
 local function startMatch(mode: string, rounds: number, a: Player, b: Player?, botDifficulty: string?)
 	local spartan = mode == "spartan"
+	local rules = if mode == "dogfight" then "dogfight" else nil
+	if rules then
+		rounds = 1 -- it ends when someone can't go on
+	end
+	MapBuilder.setArena(mode)
 	local slots: { Slot } = {}
 	local function addPlayer(p: Player)
 		local prof = DataService.get(p)
@@ -307,7 +324,7 @@ local function startMatch(mode: string, rounds: number, a: Player, b: Player?, b
 			char = CharacterService.spawn(p)
 		end
 		local style = if spartan then "spartan" else (if prof then prof.style else "boxing")
-		table.insert(slots, buildSlot(p, char :: Model, style, if prof then prof.southpaw else false, spartan, p.DisplayName))
+		table.insert(slots, buildSlot(p, char :: Model, style, if prof then prof.southpaw else false, spartan, p.DisplayName, rules))
 	end
 	addPlayer(a)
 	if b then
@@ -316,7 +333,7 @@ local function startMatch(mode: string, rounds: number, a: Player, b: Player?, b
 		local bot = CharacterService.spawnBot(MapBuilder.fighterSpawn(2))
 		local styles = MoveData.SELECTABLE_STYLES
 		local style = if spartan then "spartan" else styles[math.random(1, #styles)]
-		local slot = buildSlot(nil, bot, style, math.random() < 0.25, spartan, bot.Name)
+		local slot = buildSlot(nil, bot, style, math.random() < 0.25, spartan, bot.Name, rules)
 		table.insert(slots, slot)
 		BotAI.add(slot.fighter :: CombatService.Fighter, botDifficulty or "normal")
 	end
@@ -341,7 +358,52 @@ local function startMatch(mode: string, rounds: number, a: Player, b: Player?, b
 	placeFighters(m)
 	local intros = { "intro_shoulder_roll", "intro_bounce", "intro_glove_tap", "intro_wrap_hands", "taunt_neck_crack" }
 	for _, s in slots do
-		anim(s.model, intros[math.random(1, #intros)])
+		if rules then
+			anim(s.model, "adrenaline_shot")
+			-- a syringe in the right hand for the shot
+			local arm = s.model:FindFirstChild("Right Arm") :: BasePart?
+			if arm then
+				local syr = Instance.new("Part")
+				syr.Name = "Syringe"
+				syr.Size = Vector3.new(0.14, 0.14, 0.9)
+				syr.Color = Color3.fromRGB(220, 230, 235)
+				syr.Material = Enum.Material.Glass
+				syr.Transparency = 0.2
+				syr.CanCollide = false
+				syr.CanQuery = false
+				syr.Massless = true
+				local fluid = syr:Clone()
+				fluid.Name = "Adrenaline"
+				fluid.Size = Vector3.new(0.1, 0.1, 0.5)
+				fluid.Color = Color3.fromRGB(255, 60, 40)
+				fluid.Material = Enum.Material.Neon
+				fluid.Transparency = 0
+				local needle = syr:Clone()
+				needle.Name = "Needle"
+				needle.Size = Vector3.new(0.03, 0.03, 0.45)
+				needle.Color = Color3.fromRGB(200, 200, 205)
+				needle.Material = Enum.Material.Metal
+				needle.Transparency = 0
+				for _, piece in { { syr, 0 }, { fluid, 0.05 }, { needle, -0.65 } } do
+					local w = Instance.new("Weld")
+					w.Part0 = arm
+					w.Part1 = piece[1]
+					w.C0 = CFrame.new(0, -1.15, piece[2] :: number) * CFrame.Angles(math.rad(90), 0, 0)
+					w.Parent = piece[1]
+					piece[1].Parent = s.model
+				end
+				task.delay(1.6, function()
+					for _, n in { "Syringe", "Adrenaline", "Needle" } do
+						local x = s.model:FindFirstChild(n)
+						if x then
+							x:Destroy()
+						end
+					end
+				end)
+			end
+		else
+			anim(s.model, intros[math.random(1, #intros)])
+		end
 	end
 	setState(m, "intro", Config.INTRO_SECONDS)
 	task.delay(Config.INTRO_SECONDS, function()
@@ -434,7 +496,7 @@ local function heartbeat()
 	if m.state == "fight" then
 		for i, s in m.slots do
 			local f = s.fighter
-			if f and not f.downed and outsideRing(s.model) then
+			if f and m.mode ~= "dogfight" and not f.downed and outsideRing(s.model) then
 				endRound(m, i, "RING OUT")
 				return
 			end
@@ -569,7 +631,7 @@ local function handleLobby(player: Player, kind: string, payload: any): boolean
 	elseif kind == "lobbyConfig" then
 		local l = lobbyOf[player]
 		if l and l.host == player and typeof(payload) == "table" then
-			if payload.mode == "fightclub" or payload.mode == "spartan" then
+			if payload.mode == "fightclub" or payload.mode == "spartan" or payload.mode == "dogfight" then
 				l.mode = payload.mode
 			end
 			if payload.rounds == 1 or payload.rounds == 3 then
@@ -607,7 +669,7 @@ local function handleLobby(player: Player, kind: string, payload: any): boolean
 	return true
 end
 
-local VALID_MODES = { fightclub = true, spartan = true }
+local VALID_MODES = { fightclub = true, spartan = true, dogfight = true }
 
 local function onLobby(player: Player, kind: any, payload: any)
 	if typeof(kind) ~= "string" then
@@ -700,6 +762,33 @@ function MatchService.init()
 				endRound(m, i, "KO")
 				return
 			end
+		end
+	end)
+	local function slotOf(m: Match, f: CombatService.Fighter): number?
+		for i, s in m.slots do
+			if s.fighter == f then
+				return i
+			end
+		end
+		return nil
+	end
+	table.insert(CombatService.onDeath, function(f: CombatService.Fighter, _attacker)
+		local m = current
+		local i = m and slotOf(m, f)
+		if m and i then
+			notify(string.upper(f.model.Name) .. " IS DEAD", Color3.fromRGB(220, 30, 30))
+			endRound(m, i, "DEATH")
+		end
+	end)
+	table.insert(CombatService.onSeriousInjury, function(f: CombatService.Fighter, region: string)
+		local m = current
+		local i = m and slotOf(m, f)
+		if m and i then
+			notify(string.upper(f.model.Name) .. ": " .. ((Config.INJURY_NAMES :: any)[region] or "SERIOUS INJURY"), Color3.fromRGB(255, 120, 60))
+			if m.lastResult == nil or m.state == "fight" then
+				m.injuryText = (Config.INJURY_NAMES :: any)[region]
+			end
+			endRound(m, i, "SERIOUS INJURY")
 		end
 	end)
 	table.insert(CombatService.onKnockdown, function(f: CombatService.Fighter, _attacker)

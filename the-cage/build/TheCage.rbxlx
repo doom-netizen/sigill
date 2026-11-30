@@ -945,6 +945,172 @@ add("respect_fist_bump", "result", 1.6, {
 }, { priority = 2 })
 
 ---------------------------------------------------------------------------
+-- 11. HEAVY REACTIONS, INJURIES, DEATHS, DOGFIGHT, FIDGETS ------------------
+---------------------------------------------------------------------------
+quick("hit_head_left_heavy", "reaction", 0.65, 0.05, { T = { 35, -8, -14, 0, -0.2, -0.45 }, H = { 60, -12, -30 }, LA = { 40, 60, 0 }, RA = { 60, 30, 0 }, LL = { 10, 14, 0 } }, 4)
+mirrorAnim(Library.hit_head_left_heavy, "hit_head_right_heavy")
+quick("hit_double_over", "reaction", 0.95, 0.07, { T = { 0, 55, 0, 0, -0.8, -0.4 }, H = { 0, 22, 0 }, LA = { 30, -60, 0 }, RA = { 25, -62, 0 }, LL = { 15, 8, 0 }, RL = { -10, 8, 0 } }, 4)
+quick("hit_knee_buckle", "reaction", 0.85, 0.08, { T = { 0, 15, 10, 0, -1.0, 0 }, H = { 0, 15, 8 }, LL = { 70, 10, 0 }, RL = { -20, 10, 0 }, LA = { 40, 30, 0 } }, 4)
+quick("hit_arm", "reaction", 0.45, 0.05, { T = { -20, -4, 0, 0, -0.1, -0.2 }, H = { 20, -10, 0 }, LA = { 150, -20, 40 } }, 4)
+quick("hit_face_cover", "reaction", 0.85, 0.08, { T = { 0, 15, 0, 0, -0.2, -0.25 }, H = { 0, 22, 0 }, RA = { 150, -60, 0 }, LA = { 120, -55, 0 } }, 4)
+quick("cage_bounce", "reaction", 0.75, 0.08, { T = { 0, -25, 0, 0, 0, -0.6 }, H = { 0, -30, 0 }, LA = { 60, 80, 0 }, RA = { 60, 80, 0 } }, 4)
+quick("pinned_fence", "reaction", 0.7, 0.06, { T = { 0, -15, 0, 0, -0.2, -0.5 }, H = { 0, -10, 0 }, LA = { 20, 70, 0 }, RA = { 20, 70, 0 } }, 4)
+add("hit_rocked", "reaction", 1.3, { -- wobbly legs: the "rocked" stumble
+	K(0, {}),
+	K(0.2, { T = { 10, -6, 12, 0.2, -0.35, -0.2 }, H = { 20, 10, 24 }, LL = { 10, 18, 0 }, RL = { -5, 4, 0 }, LA = { 30, 40, 0 }, RA = { 20, 30, 0 } }, "out"),
+	K(0.5, { T = { -8, 10, -14, -0.25, -0.55, 0 }, H = { -15, 18, -26 }, LL = { -5, 4, 0 }, RL = { 20, 20, 0 } }, "inout"),
+	K(0.8, { T = { 5, 4, 10, 0.15, -0.4, 0.1 }, H = { 10, 8, 18 }, LL = { 15, 16, 0 }, RL = { -8, 6, 0 } }, "inout"),
+	K(1.3, {}, "inout"),
+}, { priority = 4 })
+
+-- injury stances (replace the style idle while a region is badly hurt)
+idle("injured_limp_idle", { T = { -15, 10, 8, 0, -0.25, 0 }, H = { 15, 0, -5 }, LA = { 80, -25, 0 }, RA = { 70, -35, 0 }, LL = { 25, 10, 20 }, RL = { -5, 8, 20 } },
+	{ T = { -15, 12, 10, 0, -0.3, 0 }, H = { 15, 2, -7 }, LA = { 78, -25, 0 }, RA = { 68, -35, 0 }, LL = { 28, 12, 20 }, RL = { -5, 8, 20 } }, 1.6)
+idle("injured_ribs_idle", { T = { -10, 22, -6, 0, -0.35, 0 }, H = { 10, -8, 0 }, RA = { 35, -55, 0 }, LA = { 85, -25, 0 }, LL = { 16, 8, 15 }, RL = { -14, 8, 15 } },
+	{ T = { -10, 25, -8, 0, -0.4, 0 }, H = { 10, -4, 0 }, RA = { 33, -57, 0 }, LA = { 82, -25, 0 }, LL = { 16, 8, 15 }, RL = { -14, 8, 15 } }, 1.2)
+idle("injured_head_idle", { T = { -12, 6, -6, 0, -0.2, 0 }, H = { 12, 8, -14 }, LA = { 75, -20, 0 }, RA = { 65, -30, 0 }, LL = { 16, 10, 12 }, RL = { -14, 10, 12 } },
+	{ T = { -12, 6, 6, 0, -0.25, 0 }, H = { 8, 12, 14 }, LA = { 70, -20, 0 }, RA = { 62, -30, 0 }, LL = { 16, 10, 12 }, RL = { -14, 10, 12 } }, 2.2)
+idle("injured_arm_idle", { T = { -25, 8, 4, 0, -0.15, 0 }, H = { 22, -2, 0 }, LA = { 100, -25, 0 }, RA = { 5, 8, 0 }, LL = { 18, 6, 22 }, RL = { -16, 8, 22 } },
+	{ T = { -25, 9, 5, 0, -0.18, 0 }, H = { 22, 0, 0 }, LA = { 102, -25, 0 }, RA = { 7, 9, 0 }, LL = { 18, 6, 22 }, RL = { -16, 8, 22 } }, 1.4)
+idle("injured_down_loop", { T = { 0, 25, 0, 0, -1.3, 0.3 }, H = { 0, 30, 0 }, LL = { 90, 6, 0 }, RL = { -10, 6, 0 }, LA = { 30, -50, 0 }, RA = { 30, -50, 0 } },
+	{ T = { 0, 30, 3, 0, -1.35, 0.3 }, H = { 5, 35, 0 }, LL = { 90, 6, 0 }, RL = { -10, 6, 0 }, LA = { 28, -52, 0 }, RA = { 32, -48, 0 } }, 2.0)
+idle("dead_back", { T = { 0, -90, 0, 0, -2.5, -1.6 }, H = { 25, 10, 0 }, LA = { 110, 55, 0 }, RA = { 95, 60, 0 }, LL = { 8, 10, 0 }, RL = { 2, 16, 0 } },
+	{ T = { 0, -90, 0, 0, -2.5, -1.6 }, H = { 25, 10, 0 }, LA = { 110, 55, 0 }, RA = { 95, 60, 0 }, LL = { 8, 10, 0 }, RL = { 2, 16, 0 } }, 4)
+idle("dead_front", { T = { 0, 90, 0, 0, -2.5, 1.6 }, H = { 55, -20, 0 }, LA = { 20, 15, 0 }, RA = { 10, 25, 0 }, LL = { 0, 8, 0 }, RL = { 0, 12, 0 } },
+	{ T = { 0, 90, 0, 0, -2.5, 1.6 }, H = { 55, -20, 0 }, LA = { 20, 15, 0 }, RA = { 10, 25, 0 }, LL = { 0, 8, 0 }, RL = { 0, 12, 0 } }, 4)
+
+-- serious injuries (DogFight loss) - end in the kneeling / grounded loops
+local KNEEL = { T = { 0, 25, 0, 0, -1.3, 0.3 }, H = { 0, 30, 0 }, LL = { 90, 6, 0 }, RL = { -10, 6, 0 }, LA = { 30, -50, 0 }, RA = { 30, -50, 0 } }
+add("serious_injury_leg", "ko", 1.3, {
+	K(0, {}),
+	K(0.2, { T = { 0, 10, 18, 0.3, -0.6, 0 }, H = { 0, -20, 15 }, LL = { -10, 30, 0 }, RA = { 40, 30, 0 }, LA = { 60, 50, 0 } }, "out"),
+	K(0.6, { T = { 0, 30, 10, 0, -1.25, 0.2 }, H = { 0, 25, 0 }, LL = { 80, 10, 0 }, RL = { -15, 8, 0 }, LA = { 20, -30, 0 }, RA = { 10, -20, 0 } }, "in"),
+	K(1.3, KNEEL, "inout"),
+}, { priority = 6 })
+add("serious_injury_body", "ko", 1.3, {
+	K(0, {}),
+	K(0.3, { T = { 0, 55, 0, 0, -0.8, -0.3 }, H = { 0, 25, 0 }, LA = { 30, -60, 0 }, RA = { 25, -62, 0 } }, "out"),
+	K(0.8, { T = { 0, 40, 0, 0, -1.3, 0.2 }, LL = { 90, 6, 0 }, RL = { -10, 6, 0 }, LA = { 25, -60, 0 }, RA = { 25, -60, 0 } }, "in"),
+	K(1.3, KNEEL, "inout"),
+}, { priority = 6 })
+add("serious_injury_arm", "ko", 1.2, {
+	K(0, {}),
+	K(0.25, { T = { 20, 10, -10, 0, -0.3, -0.2 }, H = { -30, 15, 0 }, RA = { 10, 10, 0 }, LA = { 60, -70, 0 } }, "out"),
+	K(0.7, { T = { 10, 30, 0, 0, -1.25, 0.2 }, H = { -20, 30, 0 }, LL = { 85, 6, 0 }, RL = { -10, 6, 0 }, RA = { 5, 10, 0 }, LA = { 40, -70, 0 } }, "in"),
+	K(1.2, KNEEL, "inout"),
+}, { priority = 6 })
+add("serious_injury_head", "ko", 1.5, {
+	K(0, {}),
+	K(0.3, { T = { 30, -10, 15, 0.3, -0.3, -0.3 }, H = { 40, -20, 30 }, LA = { 50, 60, 0 }, RA = { 30, 50, 0 } }, "out"),
+	K(0.7, { T = { -20, 0, -12, -0.2, -0.6, -0.4 }, H = { -30, 10, -25 }, LL = { -10, 20, 0 } }, "inout"),
+	K(1.1, { T = { 0, -80, 0, 0, -2.2, -1.4 }, H = { 0, -10, 0 }, LA = { 130, 40, 0 }, RA = { 110, 50, 0 } }, "in"),
+	K(1.5, { T = { 0, -90, 0, 0, -2.5, -1.6 }, H = { 0, 10, 0 }, LA = { 120, 40, 0 }, RA = { 100, 50, 0 }, LL = { 10, 8, 0 }, RL = { 4, 14, 0 } }, "out"),
+}, { priority = 6 })
+
+-- deaths (DogFight): limper and heavier than a knockdown
+add("death_collapse_back", "ko", 1.3, {
+	K(0, {}),
+	K(0.25, { T = { 0, -10, 0, 0, -0.5, -0.2 }, H = { 0, -45, 0 }, LA = { 30, 30, 0 }, RA = { 30, 30, 0 }, LL = { 20, 8, 0 } }, "out"),
+	K(0.75, { T = { 0, -70, 6, 0, -2.1, -1.2 }, H = { 20, -15, 0 }, LA = { 120, 60, 0 }, RA = { 100, 65, 0 }, LL = { 35, 10, 0 }, RL = { 20, 16, 0 } }, "in"),
+	K(0.88, { T = { 0, -94, 0, 0, -2.58, -1.6 }, H = { 25, 18, 0 } }, "out"),
+	K(1.3, { T = { 0, -90, 0, 0, -2.5, -1.6 }, H = { 25, 10, 0 }, LA = { 110, 55, 0 }, RA = { 95, 60, 0 }, LL = { 8, 10, 0 }, RL = { 2, 16, 0 } }, "inout"),
+}, { priority = 7 })
+add("death_collapse_forward", "ko", 1.25, {
+	K(0, {}),
+	K(0.3, { T = { 0, 20, 0, 0, -0.9, 0.2 }, H = { 0, 40, 0 }, LA = { 5, 5, 0 }, RA = { 5, 5, 0 }, LL = { 40, 6, 0 }, RL = { -20, 6, 0 } }, "out"),
+	K(0.8, { T = { 0, 85, 0, 0, -2.3, 1.4 }, H = { 40, -10, 0 }, LA = { 10, 15, 0 }, RA = { 0, 20, 0 } }, "in"),
+	K(0.92, { T = { 0, 93, 0, 0, -2.58, 1.62 } }, "out"),
+	K(1.25, { T = { 0, 90, 0, 0, -2.5, 1.6 }, H = { 55, -20, 0 }, LA = { 20, 15, 0 }, RA = { 10, 25, 0 }, LL = { 0, 8, 0 }, RL = { 0, 12, 0 } }, "inout"),
+}, { priority = 7 })
+add("death_slump_knees", "ko", 1.8, {
+	K(0, {}),
+	K(0.5, KNEEL, "inout"),
+	K(1.0, { T = { 0, 35, 0, 0, -1.35, 0.35 }, H = { 0, 45, 0 }, LL = { 90, 6, 0 }, RL = { -10, 6, 0 }, LA = { 5, 10, 0 }, RA = { 5, 10, 0 } }, "inout"),
+	K(1.5, { T = { 0, 88, 0, 0, -2.4, 1.5 }, H = { 50, -10, 0 }, LA = { 10, 10, 0 }, RA = { 10, 15, 0 } }, "in"),
+	K(1.8, { T = { 0, 90, 0, 0, -2.5, 1.6 }, H = { 55, -20, 0 }, LA = { 20, 15, 0 }, RA = { 10, 25, 0 }, LL = { 0, 8, 0 }, RL = { 0, 12, 0 } }, "out"),
+}, { priority = 7 })
+add("death_spin", "ko", 1.3, {
+	K(0, {}),
+	K(0.35, { T = { 140, -10, 10, 0, -0.4, 0 }, H = { 50, -20, 30 }, LA = { 80, 80, 0 }, RA = { 60, 70, 0 } }, "out"),
+	K(0.85, { T = { 200, -70, 0, 0, -2.0, -1.2 }, LA = { 130, 50, 0 } }, "in"),
+	K(1.0, { T = { 180, -94, 0, 0, -2.58, -1.6 } }, "out"),
+	K(1.3, { T = { 180, -90, 0, 0, -2.5, -1.6 }, H = { 25, 10, 0 }, LA = { 110, 55, 0 }, RA = { 95, 60, 0 }, LL = { 8, 10, 0 }, RL = { 2, 16, 0 } }, "inout"),
+}, { priority = 7 })
+
+-- DogFight
+add("adrenaline_shot", "intro", 2.4, {
+	K(0, {}),
+	K(0.4, { T = { 0, 0, 0, 0, 0, 0 }, RA = { 120, -20, 0 }, H = { 0, -10, 0 } }, "inout"), -- hold the syringe up
+	K(0.75, { T = { -10, 18, 0, 0, -0.2, 0 }, RA = { -8, -28, 0 }, H = { 10, 25, 0 } }, "in"), -- stab into the thigh
+	K(1.1, { T = { -10, 20, 0, 0, -0.22, 0 }, RA = { -8, -28, 0 } }, "linear"),
+	K(1.5, { T = { 0, -18, 0, 0, 0.1, 0 }, H = { 0, -40, 0 }, LA = { 40, 75, 0 }, RA = { 40, 75, 0 } }, "out"), -- ROAR
+	K(2.0, { T = { 0, -20, 0, 0, 0.12, 0 }, H = { 0, -42, 0 }, LA = { 42, 78, 0 }, RA = { 42, 78, 0 } }, "linear"),
+	K(2.4, {}, "inout"),
+}, { priority = 2 })
+add("adrenaline_roar", "taunt", 1.6, {
+	K(0, {}),
+	K(0.3, { T = { 0, 20, 0, 0, -0.35, 0 }, H = { 0, -35, 0 }, LA = { 35, 60, 0 }, RA = { 35, 60, 0 } }, "out"),
+	K(1.2, { T = { 0, 22, 0, 0, -0.38, 0 }, H = { 0, -38, 0 }, LA = { 38, 64, 0 }, RA = { 38, 64, 0 } }, "linear"),
+	K(1.6, {}, "inout"),
+}, { priority = 2 })
+add("brass_flex", "taunt", 1.4, {
+	K(0, {}),
+	K(0.3, { T = { 0, 6, 0, 0, -0.1, 0 }, LA = { 90, -40, 0 }, RA = { 90, -40, 0 }, H = { 0, 10, 0 } }, "out"),
+	K(0.45, { LA = { 92, -58, 0 }, RA = { 92, -58, 0 } }, "in"),
+	K(0.6, { LA = { 90, -38, 0 }, RA = { 90, -38, 0 } }, "out"),
+	K(0.75, { LA = { 92, -58, 0 }, RA = { 92, -58, 0 } }, "in"),
+	K(1.4, {}, "inout"),
+}, { priority = 2 })
+add("cage_rattle", "taunt", 1.6, {
+	K(0, {}),
+	K(0.25, { T = { 0, -6, 0, 0, 0.05, 0.2 }, LA = { 150, -10, 0 }, RA = { 150, -10, 0 }, H = { 0, -20, 0 } }, "out"),
+	K(0.45, { T = { 0, -4, 6, 0, 0, 0.3 }, LA = { 140, -10, 0 }, RA = { 155, -10, 0 } }, "inout"),
+	K(0.65, { T = { 0, -4, -6, 0, 0, 0.3 }, LA = { 155, -10, 0 }, RA = { 140, -10, 0 } }, "inout"),
+	K(0.85, { T = { 0, -4, 6, 0, 0, 0.3 }, LA = { 140, -10, 0 }, RA = { 155, -10, 0 } }, "inout"),
+	K(1.6, {}, "inout"),
+}, { priority = 2 })
+
+-- idle fidgets (played at random while standing still so nobody looks frozen)
+add("fidget_shake_arms", "fidget", 1.2, {
+	K(0, {}),
+	K(0.2, { LA = { 10, 15, 0 }, RA = { 10, 15, 0 }, T = { 0, 2, 0, 0, 0.05, 0 } }, "out"),
+	K(0.35, { LA = { 20, 25, 20 }, RA = { 5, 10, -20 } }, "inout"),
+	K(0.5, { LA = { 5, 10, -20 }, RA = { 20, 25, 20 } }, "inout"),
+	K(0.65, { LA = { 20, 25, 20 }, RA = { 5, 10, -20 } }, "inout"),
+	K(1.2, {}, "inout"),
+}, { priority = 1 })
+add("fidget_neck_roll", "fidget", 1.6, {
+	K(0, {}),
+	K(0.4, { H = { 0, 15, 30 } }, "inout"),
+	K(0.8, { H = { 0, -25, 0 } }, "inout"),
+	K(1.2, { H = { 0, 15, -30 } }, "inout"),
+	K(1.6, {}, "inout"),
+}, { priority = 1 })
+add("fidget_bounce", "fidget", 1.0, {
+	K(0, {}),
+	K(0.25, { T = { 0, 0, 0, 0, 0.25, 0 } }, "out"),
+	K(0.5, { T = { 0, 4, 0, 0, -0.1, 0 } }, "in"),
+	K(0.75, { T = { 0, 0, 0, 0, 0.25, 0 } }, "out"),
+	K(1.0, {}, "in"),
+}, { priority = 1 })
+add("fidget_glove_adjust", "fidget", 1.3, {
+	K(0, {}),
+	K(0.3, { LA = { 75, -60, 0 }, RA = { 70, -55, 30 }, H = { 0, 20, 0 } }, "inout"),
+	K(0.6, { RA = { 74, -60, -30 } }, "inout"),
+	K(0.9, { RA = { 70, -55, 30 } }, "inout"),
+	K(1.3, {}, "inout"),
+}, { priority = 1 })
+add("fidget_shoulder_roll", "fidget", 1.4, {
+	K(0, {}),
+	K(0.35, { T = { 0, 0, 8, 0, 0.06, 0 }, LA = { -15, 15, 0 }, RA = { 15, 10, 0 } }, "inout"),
+	K(0.7, { T = { 0, 0, -8, 0, 0.06, 0 }, LA = { 15, 10, 0 }, RA = { -15, 15, 0 } }, "inout"),
+	K(1.4, {}, "inout"),
+}, { priority = 1 })
+strike("feint_jab", "punch", 0.3, 0.1,
+	{ T = { -24, 6, 0, 0, -0.14, 0.05 }, LA = { 88, -18, 0 } },
+	{ T = { -30, 8, 0, 0, -0.18, 0.15 }, LA = { 80, -14, 0 } }, 0.02)
+
+---------------------------------------------------------------------------
 -- Mirrored variants of every strike & directional reaction
 ---------------------------------------------------------------------------
 local MIRROR_CATEGORIES = { punch = true, kick = true, knee = true, elbow = true }
@@ -1055,6 +1221,28 @@ Config.COUNTDOWN_SECONDS = 3
 Config.ROUND_END_SECONDS = 4.5
 Config.MATCH_END_SECONDS = 7
 Config.ROUND_TIME_LIMIT = 180 -- safety valve: after this the round is decided on damage dealt
+
+-- DogFight mode --------------------------------------------------------------
+-- A chain-link cage replaces the chalk circle. Both fighters wear brass knuckles and get
+-- a shot of adrenaline. No ring-outs, no 7-second count: it ends by DEATH or SERIOUS INJURY.
+Config.DOGFIGHT_HP = 140
+Config.BRASS_KNUCKLE_MULT = 1.05 -- punches / elbows deal 5% more damage
+Config.ADRENALINE_STAMINA_COST = 0.6 -- endurance: moves cost less
+Config.ADRENALINE_REGEN = 1.4 -- stamina refills faster
+Config.ADRENALINE_HITSTUN = 0.85 -- shrug hits off quicker
+Config.FENCE_RADIUS_PAD = 0.6 -- fence sits just outside where the chalk line was
+Config.FENCE_HEIGHT = 9
+-- Accumulated damage per body region before a fighter is SERIOUSLY INJURED (DogFight loss).
+-- In every mode, heavily injured regions also change how you stand and move.
+Config.INJURY_LIMITS = { head = 75, body = 95, larm = 60, rarm = 60, lleg = 55, rleg = 55 }
+Config.INJURY_NAMES = {
+	head = "FRACTURED SKULL",
+	body = "BROKEN RIBS",
+	larm = "SHATTERED LEFT ARM",
+	rarm = "SHATTERED RIGHT ARM",
+	lleg = "BROKEN LEFT LEG",
+	rleg = "BROKEN RIGHT LEG",
+}
 
 -- Ranking -----------------------------------------------------------------
 Config.POINTS = {
@@ -1668,10 +1856,43 @@ local function sphereMesh(p: BasePart, scale: Vector3)
 	m.Parent = p
 end
 
+-- DogFight: brass knuckles on both fists (4 finger rings + palm bar, polished brass)
+function Armor.equipKnuckles(model: Model)
+	local old = model:FindFirstChild("BrassKnuckles")
+	if old then
+		old:Destroy()
+	end
+	local kit = Instance.new("Model")
+	kit.Name = "BrassKnuckles"
+	local BRASS = Color3.fromRGB(196, 152, 66)
+	for _, armName in { "Left Arm", "Right Arm" } do
+		local arm = model:FindFirstChild(armName) :: BasePart?
+		if arm then
+			for i = 0, 3 do
+				local ring = mk("KnuckleRing", Vector3.new(0.2, 0.3, 0.3), BRASS, Enum.Material.Metal, { Reflectance = 0.35 })
+				ring.Shape = Enum.PartType.Cylinder
+				weld(arm, ring, CFrame.new(-0.36 + i * 0.24, -0.93, -0.36))
+				ring.Parent = kit
+			end
+			local bar = mk("KnuckleBar", Vector3.new(0.95, 0.16, 0.18), BRASS, Enum.Material.Metal, { Reflectance = 0.35 })
+			weld(arm, bar, CFrame.new(0, -0.98, -0.18))
+			bar.Parent = kit
+			local grip = mk("KnuckleGrip", Vector3.new(0.7, 0.1, 0.14), BRASS:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Metal, { Reflectance = 0.25 })
+			weld(arm, grip, CFrame.new(0, -0.72, 0.1))
+			grip.Parent = kit
+		end
+	end
+	kit.Parent = model
+end
+
 function Armor.remove(model: Model)
 	local kit = model:FindFirstChild("SpartanKit")
 	if kit then
 		kit:Destroy()
+	end
+	local knuckles = model:FindFirstChild("BrassKnuckles")
+	if knuckles then
+		knuckles:Destroy()
 	end
 	model:SetAttribute("Helmet", nil)
 	model:SetAttribute("Vest", nil)
@@ -1762,14 +1983,52 @@ function Armor.equip(model: Model)
 	end
 	vest:SetAttribute("ArmorPiece", "Vest")
 
-	-- HELMET
-	local helmet = mk("Helmet", Vector3.new(1.4, 1.2, 1.4), Color3.fromRGB(16, 17, 20), Enum.Material.SmoothPlastic, { Reflectance = 0.15 })
-	sphereMesh(helmet, Vector3.new(1.0, 1.0, 1.05))
-	weld(head, helmet, CFrame.new(0, 0.28, 0.05))
+	-- HELMET: multi-piece riot helmet. Every piece is welded to the shell (and only the shell
+	-- to the head), so when it breaks the whole helmet flies off as one object.
+	local BLACK = Color3.fromRGB(16, 17, 20)
+	local shellCF = CFrame.new(0, 0.26, 0.06)
+	local helmet = mk("Helmet", Vector3.new(1.56, 1.36, 1.62), BLACK, Enum.Material.SmoothPlastic, { Reflectance = 0.22 })
+	sphereMesh(helmet, Vector3.new(1, 1, 1))
+	weld(head, helmet, shellCF)
 	helmet.Parent = kit
-	local visor = mk("HelmetVisor", Vector3.new(1.3, 0.62, 0.1), Color3.fromRGB(120, 140, 150), Enum.Material.Glass, { Transparency = 0.55, Reflectance = 0.4 })
-	weld(head, visor, CFrame.new(0, 0.05, -0.68) * CFrame.Angles(math.rad(-8), 0, 0))
-	visor.Parent = kit
+	local function hp(name: string, size: Vector3, color: Color3, material: Enum.Material, headCF: CFrame, mesh: Enum.MeshType?, props: { [string]: any }?)
+		local p = mk(name, size, color, material, props)
+		if mesh then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = mesh
+			m.Parent = p
+		end
+		weld(helmet, p, shellCF:Inverse() * headCF)
+		p.Parent = kit
+		return p
+	end
+	-- raised crown ridge running front to back
+	hp("HelmetRidge", Vector3.new(0.2, 0.16, 1.45), Color3.fromRGB(28, 29, 33), Enum.Material.SmoothPlastic, CFrame.new(0, 0.93, 0.08), Enum.MeshType.Sphere)
+	-- rubber brow rim / brim
+	hp("HelmetRim", Vector3.new(1.62, 0.12, 1.7), Color3.fromRGB(10, 10, 12), Enum.Material.Rubber, CFrame.new(0, 0.18, 0.04), Enum.MeshType.Cylinder)
+	-- ear guards
+	for _, sx in { -1, 1 } do
+		hp("HelmetEar", Vector3.new(0.28, 0.72, 0.74), BLACK, Enum.Material.SmoothPlastic, CFrame.new(sx * 0.74, -0.02, 0.08), Enum.MeshType.Sphere, { Reflectance = 0.15 })
+		-- visor hinge bolt
+		hp("HelmetBolt", Vector3.new(0.1, 0.16, 0.16), Color3.fromRGB(170, 172, 178), Enum.Material.Metal, CFrame.new(sx * 0.83, 0.12, -0.18) * CFrame.Angles(0, 0, 0), Enum.MeshType.Cylinder)
+		-- side visor panel (angled to wrap round the face)
+		hp("HelmetVisor", Vector3.new(0.5, 0.88, 0.05), Color3.fromRGB(110, 130, 145), Enum.Material.Glass, CFrame.new(sx * 0.56, -0.08, -0.6) * CFrame.Angles(math.rad(-5), math.rad(sx * -38), 0), nil, { Transparency = 0.55, Reflectance = 0.45 })
+		-- chin strap
+		hp("HelmetStrap", Vector3.new(0.06, 0.62, 0.07), Color3.fromRGB(20, 20, 22), Enum.Material.Fabric, CFrame.new(sx * 0.5, -0.5, -0.12) * CFrame.Angles(0, 0, math.rad(sx * 28)))
+	end
+	-- centre visor panel
+	hp("HelmetVisor", Vector3.new(0.78, 0.9, 0.05), Color3.fromRGB(110, 130, 145), Enum.Material.Glass, CFrame.new(0, -0.08, -0.76) * CFrame.Angles(math.rad(-6), 0, 0), nil, { Transparency = 0.55, Reflectance = 0.45 })
+	-- visor top frame
+	hp("HelmetVisorFrame", Vector3.new(1.42, 0.11, 0.12), Color3.fromRGB(12, 12, 14), Enum.Material.Rubber, CFrame.new(0, 0.38, -0.7))
+	-- chin cup
+	hp("HelmetChin", Vector3.new(0.55, 0.08, 0.3), Color3.fromRGB(20, 20, 22), Enum.Material.Fabric, CFrame.new(0, -0.72, -0.36))
+	-- padded rear neck guard (two layered flaps)
+	hp("HelmetNeck", Vector3.new(1.3, 0.5, 0.12), Color3.fromRGB(26, 28, 32), Enum.Material.Fabric, CFrame.new(0, -0.32, 0.72) * CFrame.Angles(math.rad(16), 0, 0))
+	hp("HelmetNeck", Vector3.new(1.2, 0.36, 0.1), Color3.fromRGB(34, 36, 40), Enum.Material.Fabric, CFrame.new(0, -0.62, 0.8) * CFrame.Angles(math.rad(22), 0, 0))
+	-- vents on the crown
+	for i = -1, 1 do
+		hp("HelmetVent", Vector3.new(0.08, 0.04, 0.3), Color3.fromRGB(4, 4, 5), Enum.Material.SmoothPlastic, CFrame.new(i * 0.26, 0.86, -0.18) * CFrame.Angles(math.rad(-30), 0, 0))
+	end
 	helmet:SetAttribute("ArmorPiece", "Helmet")
 
 	kit.Parent = model
@@ -1783,24 +2042,30 @@ local function breakPiece(model: Model, pieceName: string, dir: Vector3)
 	if not kit then
 		return
 	end
-	local related = if pieceName == "Helmet" then { "Helmet", "HelmetVisor" } else { "Vest", "VestStrap", "VestPouch" }
-	local set = {}
-	for _, n in related do
-		set[n] = true
-	end
+	local prefix = pieceName -- "Helmet" or "Vest": every part whose name starts with it
+	local root: BasePart? = nil
 	for _, p in kit:GetChildren() do
-		if p:IsA("BasePart") and set[p.Name] then
-			local w = p:FindFirstChild("ArmorWeld")
-			if w then
-				w:Destroy()
+		if p:IsA("BasePart") and string.sub(p.Name, 1, #prefix) == prefix then
+			local w = p:FindFirstChild("ArmorWeld") :: Weld?
+			if pieceName == "Vest" or p.Name == "Helmet" then
+				if w then
+					w:Destroy() -- detach from the body (helmet sub-parts stay welded to the shell)
+				end
+				p.CanCollide = true
+				p.Massless = false
+				if p.Name == "Helmet" then
+					root = p
+				else
+					p.AssemblyLinearVelocity = dir * 30 + Vector3.new(math.random(-8, 8), 22, math.random(-8, 8))
+				end
 			end
 			p.Parent = workspace
-			p.CanCollide = true
-			p.Massless = false
-			p.AssemblyLinearVelocity = dir * 30 + Vector3.new(math.random(-8, 8), 22, math.random(-8, 8))
-			p.AssemblyAngularVelocity = Vector3.new(math.random(-12, 12), math.random(-12, 12), math.random(-12, 12))
-			Debris:AddItem(p, 10)
+			Debris:AddItem(p, 12)
 		end
+	end
+	if root then
+		root.AssemblyLinearVelocity = dir * 34 + Vector3.new(math.random(-6, 6), 26, math.random(-6, 6))
+		root.AssemblyAngularVelocity = Vector3.new(math.random(-14, 14), math.random(-14, 14), math.random(-14, 14))
 	end
 end
 
@@ -2300,6 +2565,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local MoveData = require(Shared.Moves)
 local Remotes = require(Shared.Remotes)
+local AnimationLibrary = require(Shared.AnimationLibrary)
 
 local Wounds = require(script.Parent.Wounds)
 local Armor = require(script.Parent.Armor)
@@ -2346,7 +2612,17 @@ export type Fighter = {
 	stats: { damage: number, parries: number, hits: number, taken: number },
 	lastAttrSync: number,
 	currentMove: string?,
+	rules: string, -- "standard" | "dogfight"
+	maxHp: number,
+	staminaCost: number,
+	staminaRegen: number,
+	hitstunMult: number,
+	injury: { [string]: number },
+	dead: boolean,
+	out: boolean, -- seriously injured, can't continue
 }
+
+local INJURY_KEYS = { "head", "body", "larm", "rarm", "lleg", "rleg" }
 
 local CombatService = {}
 
@@ -2357,6 +2633,8 @@ CombatService.onKnockdown = {} :: { (Fighter, Fighter?) -> () }
 CombatService.onStayDown = {} :: { (Fighter) -> () }
 CombatService.onAttackStart = {} :: { (Fighter, MoveData.Move, number) -> () }
 CombatService.onParried = {} :: { (Fighter, Fighter) -> () }
+CombatService.onDeath = {} :: { (Fighter, Fighter?) -> () }
+CombatService.onSeriousInjury = {} :: { (Fighter, string) -> () }
 
 local function emit(list: { any }, ...)
 	for _, fn in list do
@@ -2445,6 +2723,13 @@ local function updateWalkSpeed(f: Fighter)
 	elseif t < f.busyUntil then
 		speed = Config.FIGHT_WALKSPEED * 0.45
 	end
+	if f.active then
+		-- a badly hurt leg makes you limp
+		local leg = math.max(f.injury.lleg / Config.INJURY_LIMITS.lleg, f.injury.rleg / Config.INJURY_LIMITS.rleg)
+		if leg > 0.45 then
+			speed *= 1 - math.min(0.4, (leg - 0.45) * 0.8)
+		end
+	end
 	if f.humanoid.WalkSpeed ~= speed then
 		f.humanoid.WalkSpeed = speed
 	end
@@ -2453,7 +2738,8 @@ end
 ---------------------------------------------------------------------------
 -- Registration
 ---------------------------------------------------------------------------
-function CombatService.register(model: Model, player: Player?, styleId: string, southpaw: boolean, armored: boolean): Fighter
+function CombatService.register(model: Model, player: Player?, styleId: string, southpaw: boolean, armored: boolean, rules: string?): Fighter
+	local dogfight = rules == "dogfight"
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local style = MoveData.getStyle(styleId)
@@ -2477,7 +2763,7 @@ function CombatService.register(model: Model, player: Player?, styleId: string, 
 		style = style,
 		southpaw = southpaw,
 		allowed = allowed,
-		hp = Config.MAX_HP,
+		hp = if dogfight then Config.DOGFIGHT_HP else Config.MAX_HP,
 		stamina = Config.MAX_STAMINA,
 		lastStaminaUse = 0,
 		blocking = false,
@@ -2505,15 +2791,28 @@ function CombatService.register(model: Model, player: Player?, styleId: string, 
 		stats = { damage = 0, parries = 0, hits = 0, taken = 0 },
 		lastAttrSync = 0,
 		currentMove = nil,
+		rules = if dogfight then "dogfight" else "standard",
+		maxHp = if dogfight then Config.DOGFIGHT_HP else Config.MAX_HP,
+		staminaCost = if dogfight then Config.ADRENALINE_STAMINA_COST else 1,
+		staminaRegen = if dogfight then Config.ADRENALINE_REGEN else 1,
+		hitstunMult = if dogfight then Config.ADRENALINE_HITSTUN else 1,
+		injury = { head = 0, body = 0, larm = 0, rarm = 0, lleg = 0, rleg = 0 },
+		dead = false,
+		out = false,
 	}
 	fighters[model] = f
 	humanoid.AutoRotate = false
 	model:SetAttribute("Style", style.id)
 	model:SetAttribute("Southpaw", f.southpaw)
-	model:SetAttribute("MaxHP", Config.MAX_HP)
+	model:SetAttribute("MaxHP", f.maxHp)
 	model:SetAttribute("InFight", true)
+	model:SetAttribute("Rules", f.rules)
 	if armored then
 		Armor.equip(model)
+	end
+	if dogfight then
+		Armor.equipKnuckles(model)
+		model:SetAttribute("Adrenaline", true)
 	end
 	syncAttributes(f, true)
 	return f
@@ -2531,6 +2830,13 @@ function CombatService.unregister(model: Model)
 		model:SetAttribute("Blocking", false)
 		model:SetAttribute("Downed", false)
 		model:SetAttribute("Stunned", false)
+		model:SetAttribute("Dead", nil)
+		model:SetAttribute("InjuryState", nil)
+		model:SetAttribute("Adrenaline", nil)
+		model:SetAttribute("Rules", nil)
+		for _, k in INJURY_KEYS do
+			model:SetAttribute("Inj_" .. k, nil)
+		end
 		f.humanoid.AutoRotate = true
 		f.humanoid.WalkSpeed = Config.LOBBY_WALKSPEED
 		Armor.remove(model)
@@ -2547,7 +2853,15 @@ function CombatService.getByPlayer(player: Player): Fighter?
 end
 
 function CombatService.resetForRound(f: Fighter)
-	f.hp = Config.MAX_HP
+	f.hp = f.maxHp
+	f.dead = false
+	f.out = false
+	for _, k in INJURY_KEYS do
+		f.injury[k] = 0
+		f.model:SetAttribute("Inj_" .. k, 0)
+	end
+	f.model:SetAttribute("InjuryState", nil)
+	f.model:SetAttribute("Dead", nil)
 	f.stamina = Config.MAX_STAMINA
 	f.blocking = false
 	f.busyUntil = 0
@@ -2613,13 +2927,14 @@ function CombatService.attack(f: Fighter, moveId: string): boolean
 	if move.cooldown and (f.cooldowns[base] or 0) > t then
 		return false
 	end
-	if f.stamina < move.stamina * 0.5 then
+	local cost = move.stamina * f.staminaCost
+	if f.stamina < cost * 0.5 then
 		return false
 	end
 
 	local speed = f.style.speedMult * (if f.stamina < 10 then 0.88 else 1)
 	f.blocking = false
-	spendStamina(f, move.stamina)
+	spendStamina(f, cost)
 	if move.cooldown then
 		f.cooldowns[base] = t + move.cooldown
 	end
@@ -2651,6 +2966,81 @@ local function hitPart(target: Fighter, location: string): BasePart
 	local m = target.model
 	local name = if location == "head" then "Head" elseif location == "legs" then (if math.random() < 0.5 then "Left Leg" else "Right Leg") else "Torso"
 	return (m:FindFirstChild(name) or target.root) :: BasePart
+end
+
+local function injuryState(f: Fighter): string?
+	local worst, worstK = 0.55, nil
+	for _, k in INJURY_KEYS do
+		local frac = f.injury[k] / (Config.INJURY_LIMITS :: any)[k]
+		if frac > worst then
+			worst, worstK = frac, k
+		end
+	end
+	return worstK
+end
+
+-- Add damage to a body region. Returns the region name if it just became a serious injury.
+local function injure(f: Fighter, region: string, amount: number): string?
+	local before = f.injury[region]
+	f.injury[region] = before + amount
+	f.model:SetAttribute("Inj_" .. region, math.floor(f.injury[region]))
+	f.model:SetAttribute("InjuryState", injuryState(f))
+	local limit = (Config.INJURY_LIMITS :: any)[region] :: number
+	if before < limit and f.injury[region] >= limit then
+		return region
+	end
+	return nil
+end
+
+local function regionFor(location: string, side: string?): string
+	if location == "head" then
+		return "head"
+	elseif location == "legs" then
+		return side or (if math.random() < 0.5 then "lleg" else "rleg")
+	end
+	return "body"
+end
+
+local DEATH_ANIMS = { "death_collapse_back", "death_collapse_forward", "death_slump_knees", "death_spin" }
+
+local function kill(target: Fighter, move: MoveData.Move, attacker: Fighter?)
+	target.dead = true
+	target.downed = true
+	target.hp = 0
+	target.blocking = false
+	target.attackToken += 1
+	target.iframesUntil = math.huge
+	local anim = DEATH_ANIMS[math.random(1, #DEATH_ANIMS)]
+	if move.reaction == "stagger_spin" then
+		anim = "death_spin"
+	elseif move.target == "body" then
+		anim = "death_slump_knees"
+	end
+	local loop = if anim == "death_collapse_back" or anim == "death_spin" then "dead_back" else "dead_front"
+	target.model:SetAttribute("Dead", true)
+	target.model:SetAttribute("DownPose", loop)
+	playAnim(target, anim, 1, { next = loop })
+	fx("death", { model = target.model, attacker = attacker and attacker.model })
+	updateWalkSpeed(target)
+	syncAttributes(target, true)
+	emit(CombatService.onDeath, target, attacker)
+end
+
+local SERIOUS_ANIMS = { head = "serious_injury_head", body = "serious_injury_body", larm = "serious_injury_arm", rarm = "serious_injury_arm", lleg = "serious_injury_leg", rleg = "serious_injury_leg" }
+
+local function seriousInjury(target: Fighter, region: string)
+	target.out = true
+	target.downed = true
+	target.blocking = false
+	target.attackToken += 1
+	target.iframesUntil = math.huge
+	local loop = if region == "head" then "downed_back" else "injured_down_loop"
+	target.model:SetAttribute("DownPose", loop)
+	playAnim(target, SERIOUS_ANIMS[region] or "serious_injury_body", 1, { next = loop })
+	fx("serious", { model = target.model, region = region })
+	updateWalkSpeed(target)
+	syncAttributes(target, true)
+	emit(CombatService.onSeriousInjury, target, region)
 end
 
 local function knockdown(target: Fighter, move: MoveData.Move, attacker: Fighter?)
@@ -2688,6 +3078,17 @@ end
 local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocked: boolean)
 	local t = now()
 	local dmg = move.dmg * f.style.damageMult
+	local animData = AnimationLibrary.get(move.anim)
+	local category = if animData then animData.category else ""
+	local fistStrike = category == "punch" or category == "elbow"
+	if f.rules == "dogfight" and fistStrike then
+		dmg *= Config.BRASS_KNUCKLE_MULT
+	end
+	-- a wrecked arm can't hit as hard
+	local armFrac = math.max(f.injury.larm / Config.INJURY_LIMITS.larm, f.injury.rarm / Config.INJURY_LIMITS.rarm)
+	if armFrac > 0.5 then
+		dmg *= 1 - math.min(0.3, (armFrac - 0.5) * 0.6)
+	end
 
 	-- combo scaling: each consecutive landed hit in a string is worth a little less
 	if t - f.lastLandedAt < Config.COMBO_WINDOW + 0.35 then
@@ -2732,6 +3133,14 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 			fx("block", { model = target.model, pos = hitPos, shield = shield, dmg = move.dmg, wound = move.wound })
 		end
 		applyKnockback(target, dir * move.knockback * 0.45, 0.12)
+		-- blocking costs your forearms
+		local armRegion = if math.random() < 0.6 then (if target.southpaw then "rarm" else "larm") else (if target.southpaw then "larm" else "rarm")
+		local armHit = move.dmg * 0.35 * (move.guardDamage or 1) * (if shield then 0.2 else 1)
+		Wounds.forearm(target.model, armHit)
+		local brokeArm = injure(target, armRegion, armHit)
+		if brokeArm and target.rules == "dogfight" then
+			seriousInjury(target, brokeArm)
+		end
 		syncAttributes(target, true)
 		return
 	end
@@ -2756,7 +3165,7 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 	f.stats.hits += 1
 
 	-- hitstun + interrupt whatever they were throwing
-	local stun = move.hitstun * (if counter then 1.4 else 1)
+	local stun = move.hitstun * (if counter then 1.4 else 1) * target.hitstunMult
 	target.stunUntil = math.max(target.stunUntil, t + stun)
 	target.busyUntil = math.max(target.busyUntil, target.stunUntil)
 	target.attackToken += 1
@@ -2769,8 +3178,18 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 	applyKnockback(target, vel, if move.knockback > 30 then 0.22 else 0.14)
 
 	-- wounds (persistent, replicated) + FX (blood, camera, hitstop)
+	local legSide = if move.target == "legs" then (if math.random() < 0.5 then "lleg" else "rleg") else nil
+	local region = regionFor(move.target, legSide)
+	local brokeRegion = injure(target, region, dmg)
 	if not armorHit or dmg > 2 then
-		Wounds.add(target.model, move.target, move.wound, dmg, hitPos, f.root.Position)
+		local wound = move.wound
+		if f.rules == "dogfight" and fistStrike and math.random() < 0.55 then
+			wound = "cut" -- brass splits skin
+		end
+		Wounds.add(target.model, move.target, wound, dmg, hitPos, f.root.Position, if legSide == "lleg" then "Left Leg" elseif legSide == "rleg" then "Right Leg" else nil)
+	end
+	if fistStrike and dmg >= 6 then
+		Wounds.bloodyFist(f.model, dmg)
 	end
 	fx("hit", {
 		model = target.model,
@@ -2786,11 +3205,31 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 		armor = armorHit,
 	})
 
-	if target.hp <= 0 then
+	if target.rules == "dogfight" and target.hp <= 0 then
+		kill(target, move, f)
+	elseif target.rules == "dogfight" and brokeRegion then
+		seriousInjury(target, brokeRegion)
+	elseif target.hp <= 0 then
 		target.hp = 0
 		knockdown(target, move, f)
 	else
-		playAnim(target, move.reaction, 1)
+		-- pick a reaction that fits how hard it landed
+		local reaction = move.reaction
+		local hpFrac = target.hp / target.maxHp
+		if dmg >= 14 and reaction == "hit_head_left" then
+			reaction = "hit_head_left_heavy"
+		elseif dmg >= 14 and reaction == "hit_head_right" then
+			reaction = "hit_head_right_heavy"
+		elseif move.target == "body" and dmg >= 13 then
+			reaction = "hit_double_over"
+		elseif move.target == "legs" and target.injury[region] > (Config.INJURY_LIMITS :: any)[region] * 0.5 then
+			reaction = "hit_knee_buckle"
+		elseif move.target == "head" and hpFrac < 0.35 and math.random() < 0.35 then
+			reaction = "hit_rocked"
+		elseif move.wound == "cut" and math.random() < 0.3 then
+			reaction = "hit_face_cover"
+		end
+		playAnim(target, reaction, 1)
 	end
 	syncAttributes(target, true)
 	syncAttributes(f, true)
@@ -2926,7 +3365,7 @@ local function standUp(f: Fighter)
 	local t = now()
 	f.downed = false
 	local idx = math.clamp(f.knockdowns, 1, #Config.GETUP_HP_FRACTION)
-	f.hp = Config.MAX_HP * Config.GETUP_HP_FRACTION[idx]
+	f.hp = f.maxHp * Config.GETUP_HP_FRACTION[idx]
 	f.stamina = math.max(f.stamina, 45)
 	f.iframesUntil = t + Config.GETUP_INVULN
 	f.busyUntil = t + 1.1
@@ -2940,7 +3379,7 @@ local function standUp(f: Fighter)
 end
 
 function CombatService.mash(f: Fighter)
-	if not f.downed or not f.active then
+	if not f.downed or not f.active or f.dead or f.out then
 		return
 	end
 	local t = now()
@@ -3035,10 +3474,10 @@ function CombatService.init()
 				if f.blocking then
 					f.stamina = math.max(0, f.stamina - Config.BLOCK_STAMINA_DRAIN * dt)
 				elseif t - f.lastStaminaUse > Config.STAMINA_REGEN_DELAY and not f.downed then
-					f.stamina = math.min(Config.MAX_STAMINA, f.stamina + Config.STAMINA_REGEN * dt)
+					f.stamina = math.min(Config.MAX_STAMINA, f.stamina + Config.STAMINA_REGEN * f.staminaRegen * dt)
 				end
 				-- knockdown count
-				if f.downed then
+				if f.downed and not f.dead and not f.out then
 					f.getup = math.max(0, f.getup - Config.GETUP_DECAY * dt)
 					f.model:SetAttribute("GetupProgress", f.getup / f.getupNeeded)
 					if t - f.downedAt > Config.KO_COUNT_SECONDS and not f.stayDownFired then
@@ -4106,6 +4545,111 @@ local function buildChalkCircle(parent: Instance)
 	circle.Parent = parent
 end
 
+
+---------------------------------------------------------------------------
+-- DogFight cage: chain-link fence standing where the chalk line is
+---------------------------------------------------------------------------
+local function buildFence(): Model
+	local cage = Instance.new("Model")
+	cage.Name = "DogFightCage"
+	local R = Config.RING_RADIUS + Config.FENCE_RADIUS_PAD
+	local H = Config.FENCE_HEIGHT
+	local POSTS = 20
+	local STEEL = Color3.fromRGB(118, 122, 126)
+	local WIRE = Color3.fromRGB(150, 154, 158)
+	local function cyl(a: Vector3, b: Vector3, d: number, color: Color3, name: string, mat: Enum.Material?)
+		local len = (b - a).Magnitude
+		-- cylinders run along X, so aim X from a to b
+		local cf = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
+		return part(cage, { Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(len, d, d), CFrame = cf, Color = color, Material = mat or Enum.Material.Metal, CanCollide = false, CanQuery = false })
+	end
+	local corners = {}
+	for i = 0, POSTS - 1 do
+		local a = (i / POSTS) * math.pi * 2
+		corners[i] = Vector3.new(math.cos(a) * R, 0, math.sin(a) * R)
+	end
+	for i = 0, POSTS - 1 do
+		local p0 = corners[i]
+		local p1 = corners[(i + 1) % POSTS]
+		-- post with a cap, slightly cranked inward at the top for the barbed wire arm
+		cyl(p0, p0 + Vector3.new(0, H, 0), 0.38, STEEL, "Post")
+		local inward = -Vector3.new(p0.X, 0, p0.Z).Unit
+		cyl(p0 + Vector3.new(0, H, 0), p0 + Vector3.new(0, H + 1.1, 0) + inward * 0.9, 0.16, STEEL, "BarbArm")
+		part(cage, { Name = "PostCap", Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), Position = p0 + Vector3.new(0, H, 0), Color = STEEL, Material = Enum.Material.Metal, CanCollide = false, CanQuery = false })
+		-- rails
+		for _, y in { 0.3, H * 0.5, H - 0.1 } do
+			cyl(p0 + Vector3.new(0, y, 0), p1 + Vector3.new(0, y, 0), 0.18, STEEL, "Rail")
+		end
+		-- barbed wire strands along the top arms
+		local inward1 = -Vector3.new(p1.X, 0, p1.Z).Unit
+		for k = 1, 3 do
+			local f = k / 3
+			cyl(p0 + Vector3.new(0, H + 1.1 * f, 0) + inward * 0.9 * f, p1 + Vector3.new(0, H + 1.1 * f, 0) + inward1 * 0.9 * f, 0.05, Color3.fromRGB(90, 92, 95), "Barbed")
+		end
+		-- chain link: two families of diagonal wires clipped to the panel rectangle
+		local along = p1 - p0
+		local W = along.Magnitude
+		local u = along.Unit
+		local spacing = 0.85
+		for _, slope in { 1, -1 } do
+			local c = -H
+			while c < W do
+				-- line: x = c + slope*y  (slope 1) or x = c + (H - y) (slope -1), clipped to 0..W, 0..H
+				local y0, y1 = 0, H
+				local function xAt(y: number): number
+					return if slope == 1 then c + y else c + (H - y)
+				end
+				-- clip y so x stays in [0, W]
+				local ya, yb = y0, y1
+				if slope == 1 then
+					ya = math.max(y0, -c)
+					yb = math.min(y1, W - c)
+				else
+					ya = math.max(y0, H - (W - c))
+					yb = math.min(y1, H + c)
+				end
+				if yb - ya > 0.2 then
+					local a3 = p0 + u * xAt(ya) + Vector3.new(0, ya, 0)
+					local b3 = p0 + u * xAt(yb) + Vector3.new(0, yb, 0)
+					local w = cyl(a3, b3, 0.045, WIRE, "ChainLink", Enum.Material.Metal)
+					w.CastShadow = true -- diamond shadows across the floor under the lamp
+				end
+				c += spacing
+			end
+		end
+		-- invisible solid wall for this panel (non-queryable so blood rays/camera ignore it)
+		part(cage, { Name = "CageWall", Size = Vector3.new(W + 0.2, H + 1.5, 0.6), CFrame = CFrame.lookAt((p0 + p1) / 2 + Vector3.new(0, (H + 1.5) / 2, 0), (p0 + p1) / 2 + Vector3.new(0, (H + 1.5) / 2, 0) + u:Cross(Vector3.yAxis)) , Transparency = 1, CanCollide = true, CanQuery = false, CastShadow = false })
+	end
+	-- dark scuffed mat of grime where the chalk used to be
+	part(cage, { Name = "Grime", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.02, R * 2 - 1, R * 2 - 1), CFrame = CFrame.new(0, 0.012, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(40, 38, 36), Material = Enum.Material.Concrete, Transparency = 0.55, CanCollide = false, CanQuery = false, CastShadow = false })
+	return cage
+end
+
+local stash: Folder? = nil
+-- Swap the arena between the chalk circle (fightclub / spartan) and the cage (dogfight)
+function MapBuilder.setArena(mode: string)
+	if not map or not stash then
+		return
+	end
+	local circle = map:FindFirstChild("ChalkCircle") or stash:FindFirstChild("ChalkCircle")
+	local cage = map:FindFirstChild("DogFightCage") or stash:FindFirstChild("DogFightCage")
+	if mode == "dogfight" then
+		if circle then
+			circle.Parent = stash
+		end
+		if cage then
+			cage.Parent = map
+		end
+	else
+		if cage then
+			cage.Parent = stash
+		end
+		if circle then
+			circle.Parent = map
+		end
+	end
+	workspace:SetAttribute("Arena", if mode == "dogfight" then "cage" else "circle")
+end
 ---------------------------------------------------------------------------
 function MapBuilder.build(): Model
 	map = Instance.new("Model")
@@ -4124,12 +4668,14 @@ function MapBuilder.build(): Model
 		buildParking(folder("Markings"), folder("Cars"))
 		buildProps(folder("Props"))
 		buildHeadlightCar(map, 90, 34) -- parked in the gap of the car ring, nose to the circle
-		-- second car parked diagonally on the opposite side, aimed at the centre so its wide
-		-- beams catch BOTH fighters (they start at +/-9 studs on the X axis)
-		buildHeadlightCar(map, 235, 31, 62)
 	end
 	buildLights(folder("Lights"))
 	buildChalkCircle(map)
+	local st = Instance.new("Folder")
+	st.Name = "ArenaStash"
+	st.Parent = ServerStorage
+	stash = st
+	buildFence().Parent = st
 
 	map.Parent = workspace
 	return map
@@ -4161,6 +4707,8 @@ return MapBuilder
 	Queue + match flow for the single chalk circle.
 	Modes:
 		fightclub  - 1 round or best of 3 (first to 2)
+		dogfight   - chain-link cage instead of the chalk, brass knuckles (+5%), adrenaline;
+		             one fight to DEATH or SERIOUS INJURY (no ring-outs, no 7 s count)
 		spartan    - baton, riot shield, breakable vest + helmet (1 round or best of 3)
 		training   - you vs a bot (any mode rules, reduced REP)
 	A round ends when a fighter:
@@ -4205,6 +4753,7 @@ type Match = {
 	roundStartedAt: number,
 	lastResult: { winner: number, method: string }?,
 	final: { [string]: any }?,
+	injuryText: string?,
 }
 
 local MatchService = {}
@@ -4264,6 +4813,7 @@ local function snapshot(): { [string]: any }
 		timeLimit = Config.ROUND_TIME_LIMIT,
 		lastResult = m.lastResult,
 		final = m.final,
+		injuryText = m.injuryText,
 		queue = q,
 	}
 end
@@ -4321,6 +4871,12 @@ local function cleanup(m: Match)
 			s.model:Destroy()
 		end
 	end
+	for _, s in m.slots do
+		if s.player and s.model.Parent then
+			AnimRemote:FireAllClients(s.model, "__stop", 1)
+		end
+	end
+	MapBuilder.setArena("fightclub")
 	current = nil
 	broadcast()
 end
@@ -4346,6 +4902,8 @@ local function award(m: Match, winnerIdx: number, method: string)
 			end
 			if method == "KO" then
 				delta += P.KO_BONUS
+			elseif method == "DEATH" or method == "SERIOUS INJURY" then
+				delta += P.KO_BONUS + 4
 			elseif method == "RING OUT" then
 				delta += P.RINGOUT_BONUS
 			end
@@ -4396,7 +4954,7 @@ local function endRound(m: Match, loserIdx: number, method: string)
 	anim(winner.model, victory[math.random(1, #victory)])
 	if method == "RING OUT" then
 		anim(loser.model, "ringout_stumble")
-	elseif method ~= "KO" then
+	elseif method == "DECISION" or method == "FORFEIT" then
 		anim(loser.model, "defeat_head_shake")
 	end
 	notify(("%s WINS BY %s"):format(string.upper(winner.name), method))
@@ -4447,8 +5005,8 @@ nextRound = function(m: Match)
 	end)
 end
 
-local function buildSlot(player: Player?, model: Model, styleId: string, southpaw: boolean, armored: boolean, name: string): Slot
-	local fighter = CombatService.register(model, player, styleId, southpaw, armored)
+local function buildSlot(player: Player?, model: Model, styleId: string, southpaw: boolean, armored: boolean, name: string, rules: string?): Slot
+	local fighter = CombatService.register(model, player, styleId, southpaw, armored, rules)
 	model:SetAttribute("InMatch", true)
 	CharacterService.setGroup(model, true)
 	Wounds.clear(model)
@@ -4457,6 +5015,11 @@ end
 
 local function startMatch(mode: string, rounds: number, a: Player, b: Player?, botDifficulty: string?)
 	local spartan = mode == "spartan"
+	local rules = if mode == "dogfight" then "dogfight" else nil
+	if rules then
+		rounds = 1 -- it ends when someone can't go on
+	end
+	MapBuilder.setArena(mode)
 	local slots: { Slot } = {}
 	local function addPlayer(p: Player)
 		local prof = DataService.get(p)
@@ -4465,7 +5028,7 @@ local function startMatch(mode: string, rounds: number, a: Player, b: Player?, b
 			char = CharacterService.spawn(p)
 		end
 		local style = if spartan then "spartan" else (if prof then prof.style else "boxing")
-		table.insert(slots, buildSlot(p, char :: Model, style, if prof then prof.southpaw else false, spartan, p.DisplayName))
+		table.insert(slots, buildSlot(p, char :: Model, style, if prof then prof.southpaw else false, spartan, p.DisplayName, rules))
 	end
 	addPlayer(a)
 	if b then
@@ -4474,7 +5037,7 @@ local function startMatch(mode: string, rounds: number, a: Player, b: Player?, b
 		local bot = CharacterService.spawnBot(MapBuilder.fighterSpawn(2))
 		local styles = MoveData.SELECTABLE_STYLES
 		local style = if spartan then "spartan" else styles[math.random(1, #styles)]
-		local slot = buildSlot(nil, bot, style, math.random() < 0.25, spartan, bot.Name)
+		local slot = buildSlot(nil, bot, style, math.random() < 0.25, spartan, bot.Name, rules)
 		table.insert(slots, slot)
 		BotAI.add(slot.fighter :: CombatService.Fighter, botDifficulty or "normal")
 	end
@@ -4499,7 +5062,52 @@ local function startMatch(mode: string, rounds: number, a: Player, b: Player?, b
 	placeFighters(m)
 	local intros = { "intro_shoulder_roll", "intro_bounce", "intro_glove_tap", "intro_wrap_hands", "taunt_neck_crack" }
 	for _, s in slots do
-		anim(s.model, intros[math.random(1, #intros)])
+		if rules then
+			anim(s.model, "adrenaline_shot")
+			-- a syringe in the right hand for the shot
+			local arm = s.model:FindFirstChild("Right Arm") :: BasePart?
+			if arm then
+				local syr = Instance.new("Part")
+				syr.Name = "Syringe"
+				syr.Size = Vector3.new(0.14, 0.14, 0.9)
+				syr.Color = Color3.fromRGB(220, 230, 235)
+				syr.Material = Enum.Material.Glass
+				syr.Transparency = 0.2
+				syr.CanCollide = false
+				syr.CanQuery = false
+				syr.Massless = true
+				local fluid = syr:Clone()
+				fluid.Name = "Adrenaline"
+				fluid.Size = Vector3.new(0.1, 0.1, 0.5)
+				fluid.Color = Color3.fromRGB(255, 60, 40)
+				fluid.Material = Enum.Material.Neon
+				fluid.Transparency = 0
+				local needle = syr:Clone()
+				needle.Name = "Needle"
+				needle.Size = Vector3.new(0.03, 0.03, 0.45)
+				needle.Color = Color3.fromRGB(200, 200, 205)
+				needle.Material = Enum.Material.Metal
+				needle.Transparency = 0
+				for _, piece in { { syr, 0 }, { fluid, 0.05 }, { needle, -0.65 } } do
+					local w = Instance.new("Weld")
+					w.Part0 = arm
+					w.Part1 = piece[1]
+					w.C0 = CFrame.new(0, -1.15, piece[2] :: number) * CFrame.Angles(math.rad(90), 0, 0)
+					w.Parent = piece[1]
+					piece[1].Parent = s.model
+				end
+				task.delay(1.6, function()
+					for _, n in { "Syringe", "Adrenaline", "Needle" } do
+						local x = s.model:FindFirstChild(n)
+						if x then
+							x:Destroy()
+						end
+					end
+				end)
+			end
+		else
+			anim(s.model, intros[math.random(1, #intros)])
+		end
 	end
 	setState(m, "intro", Config.INTRO_SECONDS)
 	task.delay(Config.INTRO_SECONDS, function()
@@ -4592,7 +5200,7 @@ local function heartbeat()
 	if m.state == "fight" then
 		for i, s in m.slots do
 			local f = s.fighter
-			if f and not f.downed and outsideRing(s.model) then
+			if f and m.mode ~= "dogfight" and not f.downed and outsideRing(s.model) then
 				endRound(m, i, "RING OUT")
 				return
 			end
@@ -4727,7 +5335,7 @@ local function handleLobby(player: Player, kind: string, payload: any): boolean
 	elseif kind == "lobbyConfig" then
 		local l = lobbyOf[player]
 		if l and l.host == player and typeof(payload) == "table" then
-			if payload.mode == "fightclub" or payload.mode == "spartan" then
+			if payload.mode == "fightclub" or payload.mode == "spartan" or payload.mode == "dogfight" then
 				l.mode = payload.mode
 			end
 			if payload.rounds == 1 or payload.rounds == 3 then
@@ -4765,7 +5373,7 @@ local function handleLobby(player: Player, kind: string, payload: any): boolean
 	return true
 end
 
-local VALID_MODES = { fightclub = true, spartan = true }
+local VALID_MODES = { fightclub = true, spartan = true, dogfight = true }
 
 local function onLobby(player: Player, kind: any, payload: any)
 	if typeof(kind) ~= "string" then
@@ -4860,6 +5468,33 @@ function MatchService.init()
 			end
 		end
 	end)
+	local function slotOf(m: Match, f: CombatService.Fighter): number?
+		for i, s in m.slots do
+			if s.fighter == f then
+				return i
+			end
+		end
+		return nil
+	end
+	table.insert(CombatService.onDeath, function(f: CombatService.Fighter, _attacker)
+		local m = current
+		local i = m and slotOf(m, f)
+		if m and i then
+			notify(string.upper(f.model.Name) .. " IS DEAD", Color3.fromRGB(220, 30, 30))
+			endRound(m, i, "DEATH")
+		end
+	end)
+	table.insert(CombatService.onSeriousInjury, function(f: CombatService.Fighter, region: string)
+		local m = current
+		local i = m and slotOf(m, f)
+		if m and i then
+			notify(string.upper(f.model.Name) .. ": " .. ((Config.INJURY_NAMES :: any)[region] or "SERIOUS INJURY"), Color3.fromRGB(255, 120, 60))
+			if m.lastResult == nil or m.state == "fight" then
+				m.injuryText = (Config.INJURY_NAMES :: any)[region]
+			end
+			endRound(m, i, "SERIOUS INJURY")
+		end
+	end)
 	table.insert(CombatService.onKnockdown, function(f: CombatService.Fighter, _attacker)
 		local m = current
 		if m then
@@ -4899,12 +5534,15 @@ return MatchService
 		blunt  : baton welts (long bruise streak) with a chance to split into a cut
 		dent   : (armour only) dark crater with a bright rim on helmets / vests
 	Head shots also build up black eyes, a split lip and a bloodied nose.
+		dent   : (skin) hollow impact craters from heavy blunt blows to body and limbs
+	Bruises "develop": they start red and darken to purple over the following seconds.
+	Blocking bruises the forearms, landing punches bloodies your own fists.
 	Wounds stay for the whole match (across rounds) and are cleared when it ends.
 ]]
 
 local Wounds = {}
 
-local MAX_PER_FACE = 16
+local MAX_PER_FACE = 34
 local rng = Random.new()
 
 local function getPlate(model: Model, partName: string, face: Enum.NormalId): (SurfaceGui?, BasePart?)
@@ -4986,7 +5624,18 @@ local function softBlob(parent: Instance, pos: Vector2, radius: number, inner: C
 	holder.Parent = parent
 	blob(holder, pos, Vector2.new(radius * 2.0 * s, radius * 2.0), outer, 1 - 0.18 * strength, rot)
 	blob(holder, pos, Vector2.new(radius * 1.4 * s, radius * 1.4), outer:Lerp(inner, 0.5), 1 - 0.32 * strength, rot)
-	blob(holder, pos + Vector2.new(rng:NextNumber(-0.02, 0.02), rng:NextNumber(-0.02, 0.02)), Vector2.new(radius * 0.8 * s, radius * 0.8), inner, 1 - 0.5 * strength, rot)
+	local core = blob(holder, pos + Vector2.new(rng:NextNumber(-0.02, 0.02), rng:NextNumber(-0.02, 0.02)), Vector2.new(radius * 0.8 * s, radius * 0.8), inner, 1 - 0.5 * strength, rot)
+	-- the bruise "develops" over the next ~12 seconds: deeper and darker
+	task.spawn(function()
+		for step = 1, 4 do
+			task.wait(3)
+			if not core.Parent then
+				return
+			end
+			core.BackgroundTransparency = math.max(0.05, core.BackgroundTransparency - 0.07)
+			core.BackgroundColor3 = core.BackgroundColor3:Lerp(Color3.fromRGB(55, 18, 45), 0.18 * step / 4)
+		end
+	end)
 	return holder
 end
 
@@ -5041,6 +5690,19 @@ local function cutMark(parent: Instance, pos: Vector2, length: number, strength:
 		cc.Parent = d
 		d.Parent = holder
 	end
+	return holder
+end
+
+-- hollow impact crater on skin: dark core, shadowed lower lip, lit upper rim
+local function skinDent(parent: Instance, pos: Vector2, size: number)
+	local holder = Instance.new("Frame")
+	holder.Name = "Wound"
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.Parent = parent
+	blob(holder, pos + Vector2.new(0, -size * 0.18), Vector2.new(size * 2.3, size * 1.6), Color3.fromRGB(235, 190, 170), 0.6) -- lit rim
+	blob(holder, pos, Vector2.new(size * 2.0, size * 1.5), Color3.fromRGB(120, 50, 60), 0.3)
+	blob(holder, pos + Vector2.new(0, size * 0.15), Vector2.new(size * 1.3, size * 0.9), Color3.fromRGB(45, 12, 25), 0.15) -- deepest shadow
 	return holder
 end
 
@@ -5114,11 +5776,11 @@ local function headDamage(model: Model, gui: SurfaceGui, dmg: number)
 		local h = softBlob(gui, Vector2.new(0.3, 0.36), 0.16, Color3.fromRGB(150, 60, 80), Color3.fromRGB(170, 90, 100), 0.9, 1.5)
 		h.Name = "Swollen"
 	end)
-	model:SetAttribute("Bleed", math.clamp(total / 60, 0, 2))
+	model:SetAttribute("Bleed", math.clamp(total / 40 + ((model:GetAttribute("Cuts") or 0) :: number) * 0.2, 0, 3))
 end
 
-function Wounds.add(model: Model, location: string, kind: string, dmg: number, _hitPos: Vector3, attackerPos: Vector3)
-	local partName = if location == "head" then "Head" elseif location == "legs" then (if rng:NextNumber() < 0.5 then "Left Leg" else "Right Leg") else "Torso"
+function Wounds.add(model: Model, location: string, kind: string, dmg: number, _hitPos: Vector3, attackerPos: Vector3, limb: string?)
+	local partName = if location == "head" then "Head" elseif location == "legs" then (limb or (if rng:NextNumber() < 0.5 then "Left Leg" else "Right Leg")) elseif location == "arms" then (limb or "Left Arm") else "Torso"
 	local part = model:FindFirstChild(partName) :: BasePart?
 	if not part then
 		return
@@ -5149,6 +5811,23 @@ function Wounds.add(model: Model, location: string, kind: string, dmg: number, _
 			cutMark(gui, pos, 0.12, strength * 0.7)
 		end
 	end
+	-- heavy blunt blows leave dents in the body
+	if (kind == "blunt" and dmg >= 8) or (dmg >= 14 and location ~= "head") then
+		skinDent(gui, pos + Vector2.new(rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1)), 0.05 + 0.02 * strength)
+	end
+	if kind == "cut" or (kind == "blunt" and dmg > 10) then
+		model:SetAttribute("Cuts", ((model:GetAttribute("Cuts") or 0) :: number) + 1)
+	end
+	-- head blood runs down onto the shirt
+	if location == "head" and dmg >= 8 then
+		local tg = getPlate(model, "Torso", Enum.NormalId.Front)
+		if tg then
+			for _ = 1, math.floor(strength * 3) + 1 do
+				blob(tg, Vector2.new(rng:NextNumber(0.3, 0.7), rng:NextNumber(0.02, 0.35)), Vector2.new(rng:NextNumber(0.03, 0.08), rng:NextNumber(0.04, 0.12)), Color3.fromRGB(105, 0, 5), 0.15).Name = "Wound"
+			end
+			trim(tg)
+		end
+	end
 	-- blood spatter on clothes for body hits
 	if location == "body" and (kind ~= "bruise" or dmg > 10) then
 		for _ = 1, math.floor(strength * 3) do
@@ -5162,6 +5841,34 @@ function Wounds.add(model: Model, location: string, kind: string, dmg: number, _
 			headDamage(model, front, dmg)
 		end
 	end
+	local headTotal = (model:GetAttribute("HeadDamage") or 0) :: number
+	model:SetAttribute("Bleed", math.clamp(headTotal / 40 + ((model:GetAttribute("Cuts") or 0) :: number) * 0.2, 0, 3))
+end
+
+-- Blocking hurts: bruises build up on the forearm that took it
+function Wounds.forearm(model: Model, dmg: number)
+	local arm = if rng:NextNumber() < 0.6 then "Left Arm" else "Right Arm"
+	local gui = getPlate(model, arm, Enum.NormalId.Front)
+	if gui then
+		local strength = math.clamp(dmg / 10, 0.3, 1.2)
+		softBlob(gui, Vector2.new(rng:NextNumber(0.25, 0.75), rng:NextNumber(0.4, 0.85)), 0.09 + 0.04 * strength, Color3.fromRGB(95, 25, 55), Color3.fromRGB(165, 70, 95), strength, 0.6)
+		trim(gui)
+	end
+end
+
+-- The attacker's knuckles get their opponent's blood on them
+function Wounds.bloodyFist(model: Model, dmg: number)
+	local arm = if rng:NextNumber() < 0.5 then "Left Arm" else "Right Arm"
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Bottom } do
+		local gui = getPlate(model, arm, face)
+		if gui then
+			for _ = 1, math.clamp(math.floor(dmg / 5), 1, 4) do
+				local y = if face == Enum.NormalId.Bottom then rng:NextNumber(0.2, 0.8) else rng:NextNumber(0.78, 0.98)
+				blob(gui, Vector2.new(rng:NextNumber(0.15, 0.85), y), Vector2.new(rng:NextNumber(0.05, 0.14), rng:NextNumber(0.04, 0.1)), Color3.fromRGB(110, 0, 6), rng:NextNumber(0.05, 0.3)).Name = "Wound"
+			end
+			trim(gui)
+		end
+	end
 end
 
 -- Dents / scuffs on armour pieces (helmet, vest, shield)
@@ -5171,6 +5878,35 @@ function Wounds.dent(model: Model, pieceName: string?, amount: number, _hitPos: 
 	end
 	local piece = model:FindFirstChild(pieceName, true) :: BasePart?
 	if not piece then
+		return
+	end
+	if pieceName == "Helmet" then
+		-- the shell is a curved mesh, so dents are real little craters welded onto its surface
+		local s = math.clamp(amount / 8, 0.5, 1.4)
+		local dir = Vector3.new(rng:NextNumber(-0.9, 0.9), rng:NextNumber(0.1, 0.95), rng:NextNumber(-0.4, 0.9)).Unit
+		local radii = piece.Size / 2
+		local surface = Vector3.new(dir.X * radii.X, dir.Y * radii.Y, dir.Z * radii.Z) * 0.97
+		for k, spec in { { 0.3, Color3.fromRGB(70, 72, 78), 0.0 }, { 0.22, Color3.fromRGB(6, 6, 8), 0.02 } } do
+			local d = Instance.new("Part")
+			d.Name = "HelmetDent"
+			d.Size = Vector3.new(spec[1] * s, spec[1] * s, 0.08)
+			d.Color = spec[2]
+			d.Material = Enum.Material.Metal
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			d.CastShadow = false
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = Enum.MeshType.Sphere
+			m.Parent = d
+			d.CFrame = CFrame.lookAt(piece.CFrame:PointToWorldSpace(surface + dir * spec[3] * k), piece.CFrame:PointToWorldSpace(surface + dir * 2))
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = piece
+			w.Part1 = d
+			w.Parent = d
+			d.Parent = piece.Parent
+		end
 		return
 	end
 	local face = Enum.NormalId.Front
@@ -5221,6 +5957,7 @@ function Wounds.clear(model: Model)
 	end
 	model:SetAttribute("HeadDamage", 0)
 	model:SetAttribute("Bleed", 0)
+	model:SetAttribute("Cuts", 0)
 end
 
 return Wounds
@@ -5602,9 +6339,10 @@ end
 ---------------------------------------------------------------------------
 type Drop = { part: BasePart, vel: Vector3, life: number }
 local drops: { Drop } = {}
+local pools: { [Instance]: BasePart } = {}
 local splats: { BasePart } = {}
-local MAX_DROPS = 160
-local MAX_SPLATS = 220
+local MAX_DROPS = 420
+local MAX_SPLATS = 750
 
 local function splat(pos: Vector3, normal: Vector3, vel: Vector3, size: number)
 	local p = Instance.new("Part")
@@ -5669,11 +6407,19 @@ function FX.blood(pos: Vector3, dir: Vector3, amount: number)
 	if not FX.settings.blood then
 		return
 	end
-	local n = math.clamp(math.floor(amount), 1, 26)
+	local n = math.clamp(math.floor(amount * 2.2), 2, 60)
 	for _ = 1, n do
 		local spread = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.2, 1), rng:NextNumber(-1, 1)) * 9
 		local v = dir * rng:NextNumber(10, 26) + spread + Vector3.new(0, rng:NextNumber(4, 12), 0)
-		spawnDrop(pos + Vector3.new(rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2)), v, rng:NextNumber(0.08, 0.24))
+		spawnDrop(pos + Vector3.new(rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2)), v, rng:NextNumber(0.08, 0.28))
+	end
+	-- big hits throw a stream: a tight arc of drops that paints a long streak on the floor
+	if amount >= 10 then
+		local streamDir = (dir + Vector3.new(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0.2, 0.6), rng:NextNumber(-0.4, 0.4))).Unit
+		local speed = rng:NextNumber(18, 30)
+		for k = 1, math.clamp(math.floor(amount), 8, 22) do
+			spawnDrop(pos, streamDir * (speed * (0.55 + k * 0.025)) + Vector3.new(rng:NextNumber(-0.6, 0.6), 0, rng:NextNumber(-0.6, 0.6)), rng:NextNumber(0.1, 0.2))
+		end
 	end
 	-- mist
 	local a = Instance.new("Attachment")
@@ -5694,7 +6440,7 @@ function FX.blood(pos: Vector3, dir: Vector3, amount: number)
 	pe.Enabled = false
 	pe.Parent = a
 	a.WorldCFrame = CFrame.lookAt(pos, pos + dir)
-	pe:Emit(math.clamp(n, 3, 14))
+	pe:Emit(math.clamp(n, 4, 26))
 	task.delay(1.2, function()
 		a:Destroy()
 	end)
@@ -5712,7 +6458,7 @@ local function stepDrops(dt: number)
 		local delta = d.vel * dt
 		local hit = workspace:Raycast(from, delta, rayParams)
 		if hit then
-			splat(hit.Position, hit.Normal, d.vel, p.Size.X * rng:NextNumber(2.2, 5))
+			splat(hit.Position, hit.Normal, d.vel, p.Size.X * rng:NextNumber(3, 7))
 			p:Destroy()
 			table.remove(drops, i)
 		elseif d.life <= 0 then
@@ -5855,12 +6601,48 @@ local function stepAmbient(t: number, dt: number)
 	if FX.settings.blood then
 		for _, m in CollectionService:GetTagged("B3Rig") do
 			local bleed = m:GetAttribute("Bleed")
-			if typeof(bleed) == "number" and bleed > 0.2 and rng:NextNumber() < bleed * dt * 1.5 then
-				local head = m:FindFirstChild("Head") :: BasePart?
-				if head then
-					local pos = head.CFrame * Vector3.new(rng:NextNumber(-0.3, 0.3), -0.4, -0.55)
-					spawnDrop(pos, Vector3.new(rng:NextNumber(-1, 1), -2, rng:NextNumber(-1, 1)), rng:NextNumber(0.06, 0.12))
+			if typeof(bleed) == "number" and bleed > 0.15 and rng:NextNumber() < bleed * dt * 4 then
+				local src = (if rng:NextNumber() < 0.65 then m:FindFirstChild("Head") else m:FindFirstChild("Torso")) :: BasePart?
+				if src then
+					local pos = src.CFrame * Vector3.new(rng:NextNumber(-0.3, 0.3), -0.4, -0.55)
+					spawnDrop(pos, Vector3.new(rng:NextNumber(-1, 1), -2, rng:NextNumber(-1, 1)), rng:NextNumber(0.06, 0.14))
 				end
+			end
+			-- a pool spreads out under anyone lying on the floor who is bleeding
+			local torso = m:FindFirstChild("Torso") :: BasePart?
+			if torso and m:GetAttribute("Downed") and typeof(bleed) == "number" and bleed > 0 then
+				local pool = pools[m]
+				if not pool then
+					local p = Instance.new("Part")
+					p.Name = "BloodPool"
+					p.Anchored = true
+					p.CanCollide = false
+					p.CanQuery = false
+					p.CanTouch = false
+					p.CastShadow = false
+					p.Material = Enum.Material.SmoothPlastic
+					p.Reflectance = 0.3
+					p.Color = BLOOD_DARK
+					p.Transparency = 0.05
+					local mesh = Instance.new("SpecialMesh")
+					mesh.MeshType = Enum.MeshType.Sphere
+					mesh.Parent = p
+					p.Size = Vector3.new(0.02, 0.4, 0.5)
+					local hit = workspace:Raycast(torso.Position + Vector3.new(0, 1, 0), Vector3.new(0, -8, 0), rayParams)
+					local ground = if hit then hit.Position else torso.Position - Vector3.new(0, 0.5, 0)
+					p.CFrame = CFrame.new(ground + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), math.pi / 2)
+					p.Parent = fxFolder
+					pools[m] = p
+					table.insert(splats, p)
+					pool = p
+				end
+				local maxSize = 3 + math.min(bleed, 3) * 2.2
+				local sz = (pool :: BasePart).Size
+				if sz.Y < maxSize then
+					(pool :: BasePart).Size = Vector3.new(0.02, math.min(maxSize, sz.Y + dt * 0.5), math.min(maxSize * 1.25, sz.Z + dt * 0.6))
+				end
+			elseif pools[m] then
+				pools[m] = nil -- stopped growing; it stays on the floor
 			end
 		end
 	end
@@ -5933,6 +6715,19 @@ function FX.handle(kind: string, data: { [string]: any })
 				FX.dust(root.Position - Vector3.new(0, 2.6, 0), Color3.fromRGB(150, 148, 140), 18)
 				FX.sound("BodyFall", root.Position, 1)
 			end)
+		end
+	elseif kind == "death" or kind == "serious" then
+		local m = data.model :: Model
+		local head = m and m:FindFirstChild(if kind == "death" then "Head" else "Torso") :: BasePart?
+		if head then
+			FX.blood(head.Position, Vector3.new(rng:NextNumber(-1, 1), 0.3, rng:NextNumber(-1, 1)).Unit, 22)
+			task.delay(0.8, function()
+				FX.dust(head.Position - Vector3.new(0, 2.4, 0), Color3.fromRGB(120, 110, 100), 16)
+				FX.sound("BodyFall", head.Position, 1)
+			end)
+		end
+		if involved == "victim" then
+			FX.gradePulse(0.6, -1, Color3.fromRGB(255, 150, 150), 2.5)
 		end
 	elseif kind == "swing" then
 		local m = data.model :: Model
@@ -6007,6 +6802,7 @@ local timerLabel: TextLabel
 local special: TextLabel
 local toastHolder: Frame
 local results: Frame
+local adrenaline: Frame? = nil
 
 type Side = {
 	frame: Frame,
@@ -6151,6 +6947,9 @@ function HUD.build()
 
 	edge = UI.vignette(gui, Color3.fromRGB(200, 0, 0), 0.22, 0.2)
 	edge.Visible = false
+	local adr = UI.vignette(gui, Color3.fromRGB(150, 0, 10), 0.16, 0.3)
+	adr.Visible = false
+	adrenaline = adr
 
 	fight = UI.new("Frame", { Name = "Fight", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = gui })
 	-- dark top band so the bars read over bright lights
@@ -6263,13 +7062,14 @@ function HUD.update()
 	for sideIdx, slotIdx in order do
 		local slot = m.slots[slotIdx]
 		local model = slot.model :: Model?
-		local hp = if model then (model:GetAttribute("HP") or Config.MAX_HP) :: number else 0
+		local maxHp = if model then (model:GetAttribute("MaxHP") or Config.MAX_HP) :: number else Config.MAX_HP
+		local hp = if model then (model:GetAttribute("HP") or maxHp) :: number else 0
 		local st = if model then (model:GetAttribute("Stamina") or Config.MAX_STAMINA) :: number else 0
 		if fight.Visible then
 			local s = sides[sideIdx]
 			s.name.Text = string.upper(slot.name)
 			s.sub.Text = slot.rank .. "  ·  " .. slot.styleName
-			local frac = hp / Config.MAX_HP
+			local frac = hp / maxHp
 			if math.abs(frac - s.lastHP) > 0.001 then
 				s.setHP(frac)
 				s.lastHP = frac
@@ -6284,18 +7084,30 @@ function HUD.update()
 				local vest = model:GetAttribute("Vest") or 0
 				s.armor.Text = ("HELMET %s   VEST %s"):format(if helm > 0 then tostring(math.ceil(helm)) else "<font color=\"#c41c1c\">BROKEN</font>", if vest > 0 then tostring(math.ceil(vest)) else "<font color=\"#c41c1c\">BROKEN</font>")
 				s.armor.RichText = true
+			elseif model and model:GetAttribute("Rules") == "dogfight" then
+				-- injury readout: each region turns from white to red as it nears SERIOUS
+				local parts = {}
+				for _, k in { "head", "body", "larm", "rarm", "lleg", "rleg" } do
+					local v = (model:GetAttribute("Inj_" .. k) or 0) :: number
+					local frac = math.clamp(v / (Config.INJURY_LIMITS :: any)[k], 0, 1)
+					local c = Color3.fromRGB(230, 230, 225):Lerp(Color3.fromRGB(230, 30, 30), frac)
+					local label = ({ head = "HEAD", body = "RIBS", larm = "L.ARM", rarm = "R.ARM", lleg = "L.LEG", rleg = "R.LEG" })[k]
+					table.insert(parts, ("<font color=\"#%s\">%s %d%%</font>"):format(c:ToHex(), label, math.floor(frac * 100)))
+				end
+				s.armor.Text = table.concat(parts, "  ")
+				s.armor.RichText = true
 			else
 				s.armor.Text = ""
 			end
 		end
 		if spectate.Visible then
 			specSides[sideIdx].name.Text = string.upper(slot.name)
-			specSides[sideIdx].set(hp / Config.MAX_HP, true)
+			specSides[sideIdx].set(hp / maxHp, true)
 		end
 	end
 
 	-- round + timer
-	roundLabel.Text = (if m.mode == "spartan" then "SPARTAN · " else "") .. "ROUND " .. tostring(m.round)
+	roundLabel.Text = if m.mode == "dogfight" then "DOGFIGHT · TO THE DEATH" else (if m.mode == "spartan" then "SPARTAN · " else "") .. "ROUND " .. tostring(m.round)
 	local now = workspace:GetServerTimeNow()
 	if m.state == "fight" then
 		local left = math.max(0, m.endsAt - now)
@@ -6309,15 +7121,15 @@ function HUD.update()
 		local prev = lastState
 		lastState = m.state
 		if m.state == "intro" then
-			HUD.announce(if m.round == 1 then (if m.mode == "spartan" then "SPARTAN" else "FIGHT CLUB") else "ROUND " .. m.round, C.Chalk, 2)
+			HUD.announce(if m.round == 1 then (if m.mode == "spartan" then "SPARTAN" elseif m.mode == "dogfight" then "DOGFIGHT" else "FIGHT CLUB") else "ROUND " .. m.round, if m.mode == "dogfight" then C.Blood else C.Chalk, 2)
 			InputController.resetLocal()
 		elseif m.state == "fight" and prev == "countdown" then
 			HUD.announce("FIGHT!", C.Accent, 0.8)
 		elseif m.state == "roundEnd" or m.state == "matchEnd" then
 			local r = m.lastResult
 			if r then
-				local txt = if r.method == "KO" then "K.O." elseif r.method == "RING OUT" then "RING OUT!" elseif r.method == "FORFEIT" then "FORFEIT" else "DECISION"
-				HUD.announce(txt, if r.method == "KO" then C.Blood else C.Accent, 2.2)
+				local txt = if r.method == "KO" then "K.O." elseif r.method == "RING OUT" then "RING OUT!" elseif r.method == "FORFEIT" then "FORFEIT" elseif r.method == "DEATH" then "DEAD" elseif r.method == "SERIOUS INJURY" then (m.injuryText or "CAN'T CONTINUE") else "DECISION"
+				HUD.announce(txt, if r.method == "KO" or r.method == "DEATH" or r.method == "SERIOUS INJURY" then C.Blood else C.Accent, 2.6)
 			end
 			if m.state == "matchEnd" and m.final then
 				task.delay(2.4, function()
@@ -6336,11 +7148,26 @@ function HUD.update()
 		lastCountdown = -1
 	end
 
+	-- DogFight adrenaline: a red heartbeat pulse at the screen edges
+	if adrenaline then
+		local on = fight.Visible and m.mode == "dogfight" and m.state == "fight"
+		adrenaline.Visible = on
+		if on then
+			local beat = os.clock() % 0.8
+			local pulse = math.max(0, 1 - beat / 0.18) + math.max(0, 1 - math.abs(beat - 0.26) / 0.12) * 0.6
+			for _, f in adrenaline:GetChildren() do
+				if f:IsA("Frame") then
+					f.BackgroundTransparency = 1 - math.clamp(pulse, 0, 1) * 0.35
+				end
+			end
+		end
+	end
+
 	-- knockdown count + get-up meter
 	local anyDown = false
 	for i = 1, 2 do
 		local model = modelOf(i)
-		if model and model:GetAttribute("Downed") and m.state == "fight" then
+		if model and model:GetAttribute("Downed") and m.state == "fight" and model:GetAttribute("Rules") ~= "dogfight" then
 			anyDown = true
 			local at = (model:GetAttribute("DownedAt") or now) :: number
 			local remain = Config.KO_COUNT_SECONDS - (now - at)
@@ -6367,7 +7194,7 @@ function HUD.update()
 	if fight.Visible and root and m.state == "fight" then
 		local d = Vector2.new(root.Position.X - Config.ARENA_CENTER.X, root.Position.Z - Config.ARENA_CENTER.Z).Magnitude
 		local gap = Config.RING_RADIUS - d
-		edge.Visible = gap < 4.5
+		edge.Visible = gap < 4.5 and m.mode ~= "dogfight"
 		if edge.Visible then
 			local k = math.clamp(1 - gap / 4.5, 0, 1)
 			for _, f in edge:GetChildren() do
@@ -6376,8 +7203,9 @@ function HUD.update()
 				end
 			end
 		end
-		local hp = ((myChar :: Model):GetAttribute("HP") or Config.MAX_HP) :: number
-		FX.setHealthGrade(hp / Config.MAX_HP, (myChar :: Model):GetAttribute("Downed") == true)
+		local myMax = ((myChar :: Model):GetAttribute("MaxHP") or Config.MAX_HP) :: number
+		local hp = ((myChar :: Model):GetAttribute("HP") or myMax) :: number
+		FX.setHealthGrade(hp / myMax, (myChar :: Model):GetAttribute("Downed") == true)
 		local cd = InputController.cooldownRemaining()
 		special.Text = "LMB light · RMB heavy · E kick · R signature" .. (if cd > 0 then (" (%.1fs)"):format(cd) else " READY") .. " · hold F guard (tap to PARRY) · Q dodge · A/D move · W/S circle"
 	else
@@ -7108,8 +7936,8 @@ end
 ---------------------------------------------------------------------------
 -- PLAY page
 ---------------------------------------------------------------------------
-local MODE_IDS = { "fightclub", "spartan" }
-local MODE_NAMES = { "FIGHT CLUB", "SPARTAN" }
+local MODE_IDS = { "fightclub", "spartan", "dogfight" }
+local MODE_NAMES = { "FIGHT CLUB", "SPARTAN", "DOGFIGHT" }
 local DIFFS = { "easy", "normal", "hard", "brutal" }
 local DIFF_NAMES = { "ROOKIE", "REGULAR", "VETERAN", "KING OF B3" }
 
@@ -7120,7 +7948,7 @@ local renderLobby: () -> ()
 local function buildPlay()
 	local page = newPage("PLAY")
 	UI.list(Enum.FillDirection.Vertical, 16).Parent = page
-	heading(page, "STEP INTO THE CAGE", "Two fighters. One chalk circle. Touch the line or stay down for 7 seconds and you lose.", 1)
+	heading(page, "STEP INTO THE CAGE", "FIGHT CLUB & SPARTAN: touch the chalk or stay down 7s and you lose.   DOGFIGHT: caged, brass knuckles, adrenaline - to the death.", 1)
 
 	local row = UI.new("Frame", { Size = UDim2.new(1, 0, 0, 330), BackgroundTransparency = 1, LayoutOrder = 2, Parent = page })
 	UI.list(Enum.FillDirection.Horizontal, 16).Parent = row
@@ -7206,7 +8034,7 @@ local function buildPlay()
 			local slot = UI.new("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = C.PanelLight, LayoutOrder = 2 + i, Parent = lobbyPanel, [UI.Children] = { UI.corner(4) } })
 			UI.text({ Text = if m then ("<b>%s</b>  <font color=\"#8c8a84\">%s · %s</font>%s"):format(m.name, m.rank, m.style, if m.host then "  <font color=\"#ff9428\">HOST</font>" else "") else "<font color=\"#5a5a5e\">Waiting for opponent...</font>", TextSize = 14, Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(12, 0), Parent = slot })
 		end
-		local modeIdx = if l.mode == "spartan" then 2 else 1
+		local modeIdx = if l.mode == "spartan" then 2 elseif l.mode == "dogfight" then 3 else 1
 		local seg = UI.segmented(MODE_NAMES, modeIdx, function(i)
 			LobbyRemote:FireServer("lobbyConfig", { mode = MODE_IDS[i] })
 		end, 250)
@@ -7869,6 +8697,10 @@ return Menu
 		3. overlay   holding guard / riot shield up (while the Blocking attribute is set)
 		4. action    one-shot strikes, reactions, KOs, taunts (crossfades from the current pose)
 		5. springs   procedural hit flinch on torso & head + breathing + hitstop freeze
+		6. looseness every joint channel follows the blended pose through an under-damped
+		             spring, so limbs lag, overshoot and settle (follow-through) instead of
+		             snapping rigidly; the head lags the torso, the torso lags the hips.
+		             Plus noise micro-motion, weight shifts and random idle fidgets.
 ]]
 
 local RunService = game:GetService("RunService")
@@ -7915,7 +8747,26 @@ type Rig = {
 	manual: boolean,
 	manualBase: string?,
 	lastPos: Vector3?,
+	sp: Pose, -- spring positions (what is actually shown)
+	sv: Pose, -- spring velocities
+	spInit: boolean,
+	nextFidget: number,
+	seed: number,
 }
+
+-- Looseness springs per joint: { angular frequency, damping ratio }. Lower damping = more
+-- overshoot / wobble. Limbs are loosest, the torso a bit firmer, the head lags most.
+local SPRING = {
+	T = { 21, 0.62 },
+	H = { 15, 0.45 },
+	RA = { 23, 0.5 },
+	LA = { 23, 0.5 },
+	RL = { 25, 0.62 },
+	LL = { 25, 0.62 },
+}
+local SPRING_POS = { 30, 0.82 } -- torso translation (kept firmer so bodies don't sink into the floor)
+local FIDGETS = { "fidget_shake_arms", "fidget_neck_roll", "fidget_bounce", "fidget_glove_adjust", "fidget_shoulder_roll" }
+local INJURY_IDLES = { head = "injured_head_idle", body = "injured_ribs_idle", larm = "injured_arm_idle", rarm = "injured_arm_idle", lleg = "injured_limp_idle", rleg = "injured_limp_idle" }
 
 local rigs: { [Model]: Rig } = {}
 
@@ -8072,6 +8923,11 @@ function RigAnimator.addRig(model: Model, manual: boolean?): boolean
 		manual = manual == true,
 		manualBase = nil,
 		lastPos = nil,
+		sp = newPose(),
+		sv = newPose(),
+		spInit = false,
+		nextFidget = os.clock() + 3 + math.random() * 5,
+		seed = math.random() * 100,
 	}
 	model.Destroying:Connect(function()
 		rigs[model] = nil
@@ -8173,6 +9029,10 @@ local function chooseBase(rig: Rig): string
 		local style = MoveData.getStyle(m:GetAttribute("Style") :: string?)
 		if m:GetAttribute("Stunned") then
 			return "stunned_loop"
+		end
+		local injury = m:GetAttribute("InjuryState")
+		if typeof(injury) == "string" and INJURY_IDLES[injury] then
+			return INJURY_IDLES[injury]
 		end
 		if style.id ~= "spartan" and m:GetAttribute("Southpaw") then
 			return "idle_southpaw"
@@ -8297,7 +9157,7 @@ local function step(rig: Rig, dt: number)
 		if pose then
 			rig.action = { anim = pose, t = 0, speed = 1, from = nil, fade = 0, nextName = nil, hold = true }
 		end
-	elseif rig.action and rig.action.hold and not downed and string.sub(rig.action.anim.name, 1, 7) == "downed_" then
+	elseif rig.action and rig.action.hold and not downed and (string.sub(rig.action.anim.name, 1, 7) == "downed_" or string.sub(rig.action.anim.name, 1, 5) == "dead_" or rig.action.anim.name == "injured_down_loop") then
 		rig.action = nil -- got up (server will also send the getup anim)
 	end
 
@@ -8316,21 +9176,74 @@ local function step(rig: Rig, dt: number)
 	H[1] += rig.headFlinch.Y
 	H[2] += rig.headFlinch.X
 	H[3] += rig.headFlinch.Z
-	if inFight and not downed then
-		-- subtle breathing & guard bob on top of the stance
-		local br = math.sin(clock * 2.4 + rig.baseT)
-		T[5] += br * 0.025
-		H[2] += br * 0.8
+	if not downed then
+		-- life: breathing, weight shifting from foot to foot and noise micro-motion
+		local sd = rig.seed
+		local br = math.sin(clock * 2.4 + sd)
+		local amp = if inFight then 1 else 0.6
+		T[5] += br * 0.025 * amp
+		H[2] += br * 0.8 * amp
+		local shift = math.sin(clock * 0.9 + sd) * amp
+		T[3] += shift * 2.2
+		T[4] += shift * 0.06
+		T[1] += math.noise(clock * 0.6, sd) * 3 * amp
+		H[1] += math.noise(clock * 0.5, sd + 7) * 6 * amp
+		H[3] += math.noise(clock * 0.5, sd + 9) * 3 * amp
+		for _, j in { "RA", "LA" } do
+			local c = out[j]
+			c[1] += math.noise(clock * 0.8, sd + (if j == "RA" then 3 else 5)) * 4 * amp
+			c[2] += math.noise(clock * 0.7, sd + (if j == "RA" then 11 else 13)) * 3 * amp
+		end
+		-- counter-rotate the torso against the legs while moving (hips lead, shoulders follow)
+		if rig.locoW > 0.05 then
+			T[1] += math.sin(rig.locoT * math.pi * 2) * 6 * rig.locoW
+		end
+		-- random idle fidgets when standing still with nothing else going on
+		if not rig.manual and not rig.action and speed < 1 and not blocking and clock > rig.nextFidget then
+			rig.nextFidget = clock + 5 + math.random() * 7
+			if not model:GetAttribute("Stunned") then
+				RigAnimator.play(model, FIDGETS[math.random(1, #FIDGETS)], 1)
+			end
+		end
+	end
+
+	-- 6. looseness springs: show a spring-smoothed version of the target pose
+	local sp, sv = rig.sp, rig.sv
+	if not rig.spInit then
+		copyInto(sp, out)
+		rig.spInit = true
+	elseif not frozen then
+		local steps = math.clamp(math.ceil(dt / (1 / 120)), 1, 6)
+		local h = math.min(dt, 0.1) / steps
+		for _ = 1, steps do
+			for _, j in JOINTS do
+				local tc, pc, vc = out[j], sp[j], sv[j]
+				local cfg = SPRING[j]
+				for i = 1, CHANNELS[j] do
+					local w, z = cfg[1], cfg[2]
+					local err: number
+					if j == "T" and i >= 4 then
+						w, z = SPRING_POS[1], SPRING_POS[2]
+						err = tc[i] - pc[i]
+					else
+						err = wrap(tc[i] - pc[i])
+					end
+					local acc = w * w * err - 2 * z * w * vc[i]
+					vc[i] += acc * h
+					pc[i] += vc[i] * h
+				end
+			end
+		end
 	end
 
 	-- apply
 	local m = rig.motors
-	m.T.Transform = torsoCF(T)
-	m.H.Transform = headCF(H)
-	m.RA.Transform = rightLimbCF(out.RA)
-	m.LA.Transform = leftLimbCF(out.LA)
-	m.RL.Transform = rightLimbCF(out.RL)
-	m.LL.Transform = leftLimbCF(out.LL)
+	m.T.Transform = torsoCF(sp.T)
+	m.H.Transform = headCF(sp.H)
+	m.RA.Transform = rightLimbCF(sp.RA)
+	m.LA.Transform = leftLimbCF(sp.LA)
+	m.RL.Transform = rightLimbCF(sp.RL)
+	m.LL.Transform = leftLimbCF(sp.LL)
 end
 
 function RigAnimator.init()

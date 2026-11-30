@@ -7,12 +7,15 @@
 		blunt  : baton welts (long bruise streak) with a chance to split into a cut
 		dent   : (armour only) dark crater with a bright rim on helmets / vests
 	Head shots also build up black eyes, a split lip and a bloodied nose.
+		dent   : (skin) hollow impact craters from heavy blunt blows to body and limbs
+	Bruises "develop": they start red and darken to purple over the following seconds.
+	Blocking bruises the forearms, landing punches bloodies your own fists.
 	Wounds stay for the whole match (across rounds) and are cleared when it ends.
 ]]
 
 local Wounds = {}
 
-local MAX_PER_FACE = 16
+local MAX_PER_FACE = 34
 local rng = Random.new()
 
 local function getPlate(model: Model, partName: string, face: Enum.NormalId): (SurfaceGui?, BasePart?)
@@ -94,7 +97,18 @@ local function softBlob(parent: Instance, pos: Vector2, radius: number, inner: C
 	holder.Parent = parent
 	blob(holder, pos, Vector2.new(radius * 2.0 * s, radius * 2.0), outer, 1 - 0.18 * strength, rot)
 	blob(holder, pos, Vector2.new(radius * 1.4 * s, radius * 1.4), outer:Lerp(inner, 0.5), 1 - 0.32 * strength, rot)
-	blob(holder, pos + Vector2.new(rng:NextNumber(-0.02, 0.02), rng:NextNumber(-0.02, 0.02)), Vector2.new(radius * 0.8 * s, radius * 0.8), inner, 1 - 0.5 * strength, rot)
+	local core = blob(holder, pos + Vector2.new(rng:NextNumber(-0.02, 0.02), rng:NextNumber(-0.02, 0.02)), Vector2.new(radius * 0.8 * s, radius * 0.8), inner, 1 - 0.5 * strength, rot)
+	-- the bruise "develops" over the next ~12 seconds: deeper and darker
+	task.spawn(function()
+		for step = 1, 4 do
+			task.wait(3)
+			if not core.Parent then
+				return
+			end
+			core.BackgroundTransparency = math.max(0.05, core.BackgroundTransparency - 0.07)
+			core.BackgroundColor3 = core.BackgroundColor3:Lerp(Color3.fromRGB(55, 18, 45), 0.18 * step / 4)
+		end
+	end)
 	return holder
 end
 
@@ -149,6 +163,19 @@ local function cutMark(parent: Instance, pos: Vector2, length: number, strength:
 		cc.Parent = d
 		d.Parent = holder
 	end
+	return holder
+end
+
+-- hollow impact crater on skin: dark core, shadowed lower lip, lit upper rim
+local function skinDent(parent: Instance, pos: Vector2, size: number)
+	local holder = Instance.new("Frame")
+	holder.Name = "Wound"
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.Parent = parent
+	blob(holder, pos + Vector2.new(0, -size * 0.18), Vector2.new(size * 2.3, size * 1.6), Color3.fromRGB(235, 190, 170), 0.6) -- lit rim
+	blob(holder, pos, Vector2.new(size * 2.0, size * 1.5), Color3.fromRGB(120, 50, 60), 0.3)
+	blob(holder, pos + Vector2.new(0, size * 0.15), Vector2.new(size * 1.3, size * 0.9), Color3.fromRGB(45, 12, 25), 0.15) -- deepest shadow
 	return holder
 end
 
@@ -222,11 +249,11 @@ local function headDamage(model: Model, gui: SurfaceGui, dmg: number)
 		local h = softBlob(gui, Vector2.new(0.3, 0.36), 0.16, Color3.fromRGB(150, 60, 80), Color3.fromRGB(170, 90, 100), 0.9, 1.5)
 		h.Name = "Swollen"
 	end)
-	model:SetAttribute("Bleed", math.clamp(total / 60, 0, 2))
+	model:SetAttribute("Bleed", math.clamp(total / 40 + ((model:GetAttribute("Cuts") or 0) :: number) * 0.2, 0, 3))
 end
 
-function Wounds.add(model: Model, location: string, kind: string, dmg: number, _hitPos: Vector3, attackerPos: Vector3)
-	local partName = if location == "head" then "Head" elseif location == "legs" then (if rng:NextNumber() < 0.5 then "Left Leg" else "Right Leg") else "Torso"
+function Wounds.add(model: Model, location: string, kind: string, dmg: number, _hitPos: Vector3, attackerPos: Vector3, limb: string?)
+	local partName = if location == "head" then "Head" elseif location == "legs" then (limb or (if rng:NextNumber() < 0.5 then "Left Leg" else "Right Leg")) elseif location == "arms" then (limb or "Left Arm") else "Torso"
 	local part = model:FindFirstChild(partName) :: BasePart?
 	if not part then
 		return
@@ -257,6 +284,23 @@ function Wounds.add(model: Model, location: string, kind: string, dmg: number, _
 			cutMark(gui, pos, 0.12, strength * 0.7)
 		end
 	end
+	-- heavy blunt blows leave dents in the body
+	if (kind == "blunt" and dmg >= 8) or (dmg >= 14 and location ~= "head") then
+		skinDent(gui, pos + Vector2.new(rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1)), 0.05 + 0.02 * strength)
+	end
+	if kind == "cut" or (kind == "blunt" and dmg > 10) then
+		model:SetAttribute("Cuts", ((model:GetAttribute("Cuts") or 0) :: number) + 1)
+	end
+	-- head blood runs down onto the shirt
+	if location == "head" and dmg >= 8 then
+		local tg = getPlate(model, "Torso", Enum.NormalId.Front)
+		if tg then
+			for _ = 1, math.floor(strength * 3) + 1 do
+				blob(tg, Vector2.new(rng:NextNumber(0.3, 0.7), rng:NextNumber(0.02, 0.35)), Vector2.new(rng:NextNumber(0.03, 0.08), rng:NextNumber(0.04, 0.12)), Color3.fromRGB(105, 0, 5), 0.15).Name = "Wound"
+			end
+			trim(tg)
+		end
+	end
 	-- blood spatter on clothes for body hits
 	if location == "body" and (kind ~= "bruise" or dmg > 10) then
 		for _ = 1, math.floor(strength * 3) do
@@ -270,6 +314,34 @@ function Wounds.add(model: Model, location: string, kind: string, dmg: number, _
 			headDamage(model, front, dmg)
 		end
 	end
+	local headTotal = (model:GetAttribute("HeadDamage") or 0) :: number
+	model:SetAttribute("Bleed", math.clamp(headTotal / 40 + ((model:GetAttribute("Cuts") or 0) :: number) * 0.2, 0, 3))
+end
+
+-- Blocking hurts: bruises build up on the forearm that took it
+function Wounds.forearm(model: Model, dmg: number)
+	local arm = if rng:NextNumber() < 0.6 then "Left Arm" else "Right Arm"
+	local gui = getPlate(model, arm, Enum.NormalId.Front)
+	if gui then
+		local strength = math.clamp(dmg / 10, 0.3, 1.2)
+		softBlob(gui, Vector2.new(rng:NextNumber(0.25, 0.75), rng:NextNumber(0.4, 0.85)), 0.09 + 0.04 * strength, Color3.fromRGB(95, 25, 55), Color3.fromRGB(165, 70, 95), strength, 0.6)
+		trim(gui)
+	end
+end
+
+-- The attacker's knuckles get their opponent's blood on them
+function Wounds.bloodyFist(model: Model, dmg: number)
+	local arm = if rng:NextNumber() < 0.5 then "Left Arm" else "Right Arm"
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Bottom } do
+		local gui = getPlate(model, arm, face)
+		if gui then
+			for _ = 1, math.clamp(math.floor(dmg / 5), 1, 4) do
+				local y = if face == Enum.NormalId.Bottom then rng:NextNumber(0.2, 0.8) else rng:NextNumber(0.78, 0.98)
+				blob(gui, Vector2.new(rng:NextNumber(0.15, 0.85), y), Vector2.new(rng:NextNumber(0.05, 0.14), rng:NextNumber(0.04, 0.1)), Color3.fromRGB(110, 0, 6), rng:NextNumber(0.05, 0.3)).Name = "Wound"
+			end
+			trim(gui)
+		end
+	end
 end
 
 -- Dents / scuffs on armour pieces (helmet, vest, shield)
@@ -279,6 +351,35 @@ function Wounds.dent(model: Model, pieceName: string?, amount: number, _hitPos: 
 	end
 	local piece = model:FindFirstChild(pieceName, true) :: BasePart?
 	if not piece then
+		return
+	end
+	if pieceName == "Helmet" then
+		-- the shell is a curved mesh, so dents are real little craters welded onto its surface
+		local s = math.clamp(amount / 8, 0.5, 1.4)
+		local dir = Vector3.new(rng:NextNumber(-0.9, 0.9), rng:NextNumber(0.1, 0.95), rng:NextNumber(-0.4, 0.9)).Unit
+		local radii = piece.Size / 2
+		local surface = Vector3.new(dir.X * radii.X, dir.Y * radii.Y, dir.Z * radii.Z) * 0.97
+		for k, spec in { { 0.3, Color3.fromRGB(70, 72, 78), 0.0 }, { 0.22, Color3.fromRGB(6, 6, 8), 0.02 } } do
+			local d = Instance.new("Part")
+			d.Name = "HelmetDent"
+			d.Size = Vector3.new(spec[1] * s, spec[1] * s, 0.08)
+			d.Color = spec[2]
+			d.Material = Enum.Material.Metal
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			d.CastShadow = false
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = Enum.MeshType.Sphere
+			m.Parent = d
+			d.CFrame = CFrame.lookAt(piece.CFrame:PointToWorldSpace(surface + dir * spec[3] * k), piece.CFrame:PointToWorldSpace(surface + dir * 2))
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = piece
+			w.Part1 = d
+			w.Parent = d
+			d.Parent = piece.Parent
+		end
 		return
 	end
 	local face = Enum.NormalId.Front
@@ -329,6 +430,7 @@ function Wounds.clear(model: Model)
 	end
 	model:SetAttribute("HeadDamage", 0)
 	model:SetAttribute("Bleed", 0)
+	model:SetAttribute("Cuts", 0)
 end
 
 return Wounds

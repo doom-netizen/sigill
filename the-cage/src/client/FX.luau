@@ -82,9 +82,10 @@ end
 ---------------------------------------------------------------------------
 type Drop = { part: BasePart, vel: Vector3, life: number }
 local drops: { Drop } = {}
+local pools: { [Instance]: BasePart } = {}
 local splats: { BasePart } = {}
-local MAX_DROPS = 160
-local MAX_SPLATS = 220
+local MAX_DROPS = 420
+local MAX_SPLATS = 750
 
 local function splat(pos: Vector3, normal: Vector3, vel: Vector3, size: number)
 	local p = Instance.new("Part")
@@ -149,11 +150,19 @@ function FX.blood(pos: Vector3, dir: Vector3, amount: number)
 	if not FX.settings.blood then
 		return
 	end
-	local n = math.clamp(math.floor(amount), 1, 26)
+	local n = math.clamp(math.floor(amount * 2.2), 2, 60)
 	for _ = 1, n do
 		local spread = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.2, 1), rng:NextNumber(-1, 1)) * 9
 		local v = dir * rng:NextNumber(10, 26) + spread + Vector3.new(0, rng:NextNumber(4, 12), 0)
-		spawnDrop(pos + Vector3.new(rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2)), v, rng:NextNumber(0.08, 0.24))
+		spawnDrop(pos + Vector3.new(rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2), rng:NextNumber(-0.2, 0.2)), v, rng:NextNumber(0.08, 0.28))
+	end
+	-- big hits throw a stream: a tight arc of drops that paints a long streak on the floor
+	if amount >= 10 then
+		local streamDir = (dir + Vector3.new(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0.2, 0.6), rng:NextNumber(-0.4, 0.4))).Unit
+		local speed = rng:NextNumber(18, 30)
+		for k = 1, math.clamp(math.floor(amount), 8, 22) do
+			spawnDrop(pos, streamDir * (speed * (0.55 + k * 0.025)) + Vector3.new(rng:NextNumber(-0.6, 0.6), 0, rng:NextNumber(-0.6, 0.6)), rng:NextNumber(0.1, 0.2))
+		end
 	end
 	-- mist
 	local a = Instance.new("Attachment")
@@ -174,7 +183,7 @@ function FX.blood(pos: Vector3, dir: Vector3, amount: number)
 	pe.Enabled = false
 	pe.Parent = a
 	a.WorldCFrame = CFrame.lookAt(pos, pos + dir)
-	pe:Emit(math.clamp(n, 3, 14))
+	pe:Emit(math.clamp(n, 4, 26))
 	task.delay(1.2, function()
 		a:Destroy()
 	end)
@@ -192,7 +201,7 @@ local function stepDrops(dt: number)
 		local delta = d.vel * dt
 		local hit = workspace:Raycast(from, delta, rayParams)
 		if hit then
-			splat(hit.Position, hit.Normal, d.vel, p.Size.X * rng:NextNumber(2.2, 5))
+			splat(hit.Position, hit.Normal, d.vel, p.Size.X * rng:NextNumber(3, 7))
 			p:Destroy()
 			table.remove(drops, i)
 		elseif d.life <= 0 then
@@ -335,12 +344,48 @@ local function stepAmbient(t: number, dt: number)
 	if FX.settings.blood then
 		for _, m in CollectionService:GetTagged("B3Rig") do
 			local bleed = m:GetAttribute("Bleed")
-			if typeof(bleed) == "number" and bleed > 0.2 and rng:NextNumber() < bleed * dt * 1.5 then
-				local head = m:FindFirstChild("Head") :: BasePart?
-				if head then
-					local pos = head.CFrame * Vector3.new(rng:NextNumber(-0.3, 0.3), -0.4, -0.55)
-					spawnDrop(pos, Vector3.new(rng:NextNumber(-1, 1), -2, rng:NextNumber(-1, 1)), rng:NextNumber(0.06, 0.12))
+			if typeof(bleed) == "number" and bleed > 0.15 and rng:NextNumber() < bleed * dt * 4 then
+				local src = (if rng:NextNumber() < 0.65 then m:FindFirstChild("Head") else m:FindFirstChild("Torso")) :: BasePart?
+				if src then
+					local pos = src.CFrame * Vector3.new(rng:NextNumber(-0.3, 0.3), -0.4, -0.55)
+					spawnDrop(pos, Vector3.new(rng:NextNumber(-1, 1), -2, rng:NextNumber(-1, 1)), rng:NextNumber(0.06, 0.14))
 				end
+			end
+			-- a pool spreads out under anyone lying on the floor who is bleeding
+			local torso = m:FindFirstChild("Torso") :: BasePart?
+			if torso and m:GetAttribute("Downed") and typeof(bleed) == "number" and bleed > 0 then
+				local pool = pools[m]
+				if not pool then
+					local p = Instance.new("Part")
+					p.Name = "BloodPool"
+					p.Anchored = true
+					p.CanCollide = false
+					p.CanQuery = false
+					p.CanTouch = false
+					p.CastShadow = false
+					p.Material = Enum.Material.SmoothPlastic
+					p.Reflectance = 0.3
+					p.Color = BLOOD_DARK
+					p.Transparency = 0.05
+					local mesh = Instance.new("SpecialMesh")
+					mesh.MeshType = Enum.MeshType.Sphere
+					mesh.Parent = p
+					p.Size = Vector3.new(0.02, 0.4, 0.5)
+					local hit = workspace:Raycast(torso.Position + Vector3.new(0, 1, 0), Vector3.new(0, -8, 0), rayParams)
+					local ground = if hit then hit.Position else torso.Position - Vector3.new(0, 0.5, 0)
+					p.CFrame = CFrame.new(ground + Vector3.new(0, 0.02, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), math.pi / 2)
+					p.Parent = fxFolder
+					pools[m] = p
+					table.insert(splats, p)
+					pool = p
+				end
+				local maxSize = 3 + math.min(bleed, 3) * 2.2
+				local sz = (pool :: BasePart).Size
+				if sz.Y < maxSize then
+					(pool :: BasePart).Size = Vector3.new(0.02, math.min(maxSize, sz.Y + dt * 0.5), math.min(maxSize * 1.25, sz.Z + dt * 0.6))
+				end
+			elseif pools[m] then
+				pools[m] = nil -- stopped growing; it stays on the floor
 			end
 		end
 	end
@@ -413,6 +458,19 @@ function FX.handle(kind: string, data: { [string]: any })
 				FX.dust(root.Position - Vector3.new(0, 2.6, 0), Color3.fromRGB(150, 148, 140), 18)
 				FX.sound("BodyFall", root.Position, 1)
 			end)
+		end
+	elseif kind == "death" or kind == "serious" then
+		local m = data.model :: Model
+		local head = m and m:FindFirstChild(if kind == "death" then "Head" else "Torso") :: BasePart?
+		if head then
+			FX.blood(head.Position, Vector3.new(rng:NextNumber(-1, 1), 0.3, rng:NextNumber(-1, 1)).Unit, 22)
+			task.delay(0.8, function()
+				FX.dust(head.Position - Vector3.new(0, 2.4, 0), Color3.fromRGB(120, 110, 100), 16)
+				FX.sound("BodyFall", head.Position, 1)
+			end)
+		end
+		if involved == "victim" then
+			FX.gradePulse(0.6, -1, Color3.fromRGB(255, 150, 150), 2.5)
 		end
 	elseif kind == "swing" then
 		local m = data.model :: Model

@@ -22,6 +22,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local MoveData = require(Shared.Moves)
 local Remotes = require(Shared.Remotes)
+local AnimationLibrary = require(Shared.AnimationLibrary)
 
 local Wounds = require(script.Parent.Wounds)
 local Armor = require(script.Parent.Armor)
@@ -68,7 +69,17 @@ export type Fighter = {
 	stats: { damage: number, parries: number, hits: number, taken: number },
 	lastAttrSync: number,
 	currentMove: string?,
+	rules: string, -- "standard" | "dogfight"
+	maxHp: number,
+	staminaCost: number,
+	staminaRegen: number,
+	hitstunMult: number,
+	injury: { [string]: number },
+	dead: boolean,
+	out: boolean, -- seriously injured, can't continue
 }
+
+local INJURY_KEYS = { "head", "body", "larm", "rarm", "lleg", "rleg" }
 
 local CombatService = {}
 
@@ -79,6 +90,8 @@ CombatService.onKnockdown = {} :: { (Fighter, Fighter?) -> () }
 CombatService.onStayDown = {} :: { (Fighter) -> () }
 CombatService.onAttackStart = {} :: { (Fighter, MoveData.Move, number) -> () }
 CombatService.onParried = {} :: { (Fighter, Fighter) -> () }
+CombatService.onDeath = {} :: { (Fighter, Fighter?) -> () }
+CombatService.onSeriousInjury = {} :: { (Fighter, string) -> () }
 
 local function emit(list: { any }, ...)
 	for _, fn in list do
@@ -167,6 +180,13 @@ local function updateWalkSpeed(f: Fighter)
 	elseif t < f.busyUntil then
 		speed = Config.FIGHT_WALKSPEED * 0.45
 	end
+	if f.active then
+		-- a badly hurt leg makes you limp
+		local leg = math.max(f.injury.lleg / Config.INJURY_LIMITS.lleg, f.injury.rleg / Config.INJURY_LIMITS.rleg)
+		if leg > 0.45 then
+			speed *= 1 - math.min(0.4, (leg - 0.45) * 0.8)
+		end
+	end
 	if f.humanoid.WalkSpeed ~= speed then
 		f.humanoid.WalkSpeed = speed
 	end
@@ -175,7 +195,8 @@ end
 ---------------------------------------------------------------------------
 -- Registration
 ---------------------------------------------------------------------------
-function CombatService.register(model: Model, player: Player?, styleId: string, southpaw: boolean, armored: boolean): Fighter
+function CombatService.register(model: Model, player: Player?, styleId: string, southpaw: boolean, armored: boolean, rules: string?): Fighter
+	local dogfight = rules == "dogfight"
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local style = MoveData.getStyle(styleId)
@@ -199,7 +220,7 @@ function CombatService.register(model: Model, player: Player?, styleId: string, 
 		style = style,
 		southpaw = southpaw,
 		allowed = allowed,
-		hp = Config.MAX_HP,
+		hp = if dogfight then Config.DOGFIGHT_HP else Config.MAX_HP,
 		stamina = Config.MAX_STAMINA,
 		lastStaminaUse = 0,
 		blocking = false,
@@ -227,15 +248,28 @@ function CombatService.register(model: Model, player: Player?, styleId: string, 
 		stats = { damage = 0, parries = 0, hits = 0, taken = 0 },
 		lastAttrSync = 0,
 		currentMove = nil,
+		rules = if dogfight then "dogfight" else "standard",
+		maxHp = if dogfight then Config.DOGFIGHT_HP else Config.MAX_HP,
+		staminaCost = if dogfight then Config.ADRENALINE_STAMINA_COST else 1,
+		staminaRegen = if dogfight then Config.ADRENALINE_REGEN else 1,
+		hitstunMult = if dogfight then Config.ADRENALINE_HITSTUN else 1,
+		injury = { head = 0, body = 0, larm = 0, rarm = 0, lleg = 0, rleg = 0 },
+		dead = false,
+		out = false,
 	}
 	fighters[model] = f
 	humanoid.AutoRotate = false
 	model:SetAttribute("Style", style.id)
 	model:SetAttribute("Southpaw", f.southpaw)
-	model:SetAttribute("MaxHP", Config.MAX_HP)
+	model:SetAttribute("MaxHP", f.maxHp)
 	model:SetAttribute("InFight", true)
+	model:SetAttribute("Rules", f.rules)
 	if armored then
 		Armor.equip(model)
+	end
+	if dogfight then
+		Armor.equipKnuckles(model)
+		model:SetAttribute("Adrenaline", true)
 	end
 	syncAttributes(f, true)
 	return f
@@ -253,6 +287,13 @@ function CombatService.unregister(model: Model)
 		model:SetAttribute("Blocking", false)
 		model:SetAttribute("Downed", false)
 		model:SetAttribute("Stunned", false)
+		model:SetAttribute("Dead", nil)
+		model:SetAttribute("InjuryState", nil)
+		model:SetAttribute("Adrenaline", nil)
+		model:SetAttribute("Rules", nil)
+		for _, k in INJURY_KEYS do
+			model:SetAttribute("Inj_" .. k, nil)
+		end
 		f.humanoid.AutoRotate = true
 		f.humanoid.WalkSpeed = Config.LOBBY_WALKSPEED
 		Armor.remove(model)
@@ -269,7 +310,15 @@ function CombatService.getByPlayer(player: Player): Fighter?
 end
 
 function CombatService.resetForRound(f: Fighter)
-	f.hp = Config.MAX_HP
+	f.hp = f.maxHp
+	f.dead = false
+	f.out = false
+	for _, k in INJURY_KEYS do
+		f.injury[k] = 0
+		f.model:SetAttribute("Inj_" .. k, 0)
+	end
+	f.model:SetAttribute("InjuryState", nil)
+	f.model:SetAttribute("Dead", nil)
 	f.stamina = Config.MAX_STAMINA
 	f.blocking = false
 	f.busyUntil = 0
@@ -335,13 +384,14 @@ function CombatService.attack(f: Fighter, moveId: string): boolean
 	if move.cooldown and (f.cooldowns[base] or 0) > t then
 		return false
 	end
-	if f.stamina < move.stamina * 0.5 then
+	local cost = move.stamina * f.staminaCost
+	if f.stamina < cost * 0.5 then
 		return false
 	end
 
 	local speed = f.style.speedMult * (if f.stamina < 10 then 0.88 else 1)
 	f.blocking = false
-	spendStamina(f, move.stamina)
+	spendStamina(f, cost)
 	if move.cooldown then
 		f.cooldowns[base] = t + move.cooldown
 	end
@@ -373,6 +423,81 @@ local function hitPart(target: Fighter, location: string): BasePart
 	local m = target.model
 	local name = if location == "head" then "Head" elseif location == "legs" then (if math.random() < 0.5 then "Left Leg" else "Right Leg") else "Torso"
 	return (m:FindFirstChild(name) or target.root) :: BasePart
+end
+
+local function injuryState(f: Fighter): string?
+	local worst, worstK = 0.55, nil
+	for _, k in INJURY_KEYS do
+		local frac = f.injury[k] / (Config.INJURY_LIMITS :: any)[k]
+		if frac > worst then
+			worst, worstK = frac, k
+		end
+	end
+	return worstK
+end
+
+-- Add damage to a body region. Returns the region name if it just became a serious injury.
+local function injure(f: Fighter, region: string, amount: number): string?
+	local before = f.injury[region]
+	f.injury[region] = before + amount
+	f.model:SetAttribute("Inj_" .. region, math.floor(f.injury[region]))
+	f.model:SetAttribute("InjuryState", injuryState(f))
+	local limit = (Config.INJURY_LIMITS :: any)[region] :: number
+	if before < limit and f.injury[region] >= limit then
+		return region
+	end
+	return nil
+end
+
+local function regionFor(location: string, side: string?): string
+	if location == "head" then
+		return "head"
+	elseif location == "legs" then
+		return side or (if math.random() < 0.5 then "lleg" else "rleg")
+	end
+	return "body"
+end
+
+local DEATH_ANIMS = { "death_collapse_back", "death_collapse_forward", "death_slump_knees", "death_spin" }
+
+local function kill(target: Fighter, move: MoveData.Move, attacker: Fighter?)
+	target.dead = true
+	target.downed = true
+	target.hp = 0
+	target.blocking = false
+	target.attackToken += 1
+	target.iframesUntil = math.huge
+	local anim = DEATH_ANIMS[math.random(1, #DEATH_ANIMS)]
+	if move.reaction == "stagger_spin" then
+		anim = "death_spin"
+	elseif move.target == "body" then
+		anim = "death_slump_knees"
+	end
+	local loop = if anim == "death_collapse_back" or anim == "death_spin" then "dead_back" else "dead_front"
+	target.model:SetAttribute("Dead", true)
+	target.model:SetAttribute("DownPose", loop)
+	playAnim(target, anim, 1, { next = loop })
+	fx("death", { model = target.model, attacker = attacker and attacker.model })
+	updateWalkSpeed(target)
+	syncAttributes(target, true)
+	emit(CombatService.onDeath, target, attacker)
+end
+
+local SERIOUS_ANIMS = { head = "serious_injury_head", body = "serious_injury_body", larm = "serious_injury_arm", rarm = "serious_injury_arm", lleg = "serious_injury_leg", rleg = "serious_injury_leg" }
+
+local function seriousInjury(target: Fighter, region: string)
+	target.out = true
+	target.downed = true
+	target.blocking = false
+	target.attackToken += 1
+	target.iframesUntil = math.huge
+	local loop = if region == "head" then "downed_back" else "injured_down_loop"
+	target.model:SetAttribute("DownPose", loop)
+	playAnim(target, SERIOUS_ANIMS[region] or "serious_injury_body", 1, { next = loop })
+	fx("serious", { model = target.model, region = region })
+	updateWalkSpeed(target)
+	syncAttributes(target, true)
+	emit(CombatService.onSeriousInjury, target, region)
 end
 
 local function knockdown(target: Fighter, move: MoveData.Move, attacker: Fighter?)
@@ -410,6 +535,17 @@ end
 local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocked: boolean)
 	local t = now()
 	local dmg = move.dmg * f.style.damageMult
+	local animData = AnimationLibrary.get(move.anim)
+	local category = if animData then animData.category else ""
+	local fistStrike = category == "punch" or category == "elbow"
+	if f.rules == "dogfight" and fistStrike then
+		dmg *= Config.BRASS_KNUCKLE_MULT
+	end
+	-- a wrecked arm can't hit as hard
+	local armFrac = math.max(f.injury.larm / Config.INJURY_LIMITS.larm, f.injury.rarm / Config.INJURY_LIMITS.rarm)
+	if armFrac > 0.5 then
+		dmg *= 1 - math.min(0.3, (armFrac - 0.5) * 0.6)
+	end
 
 	-- combo scaling: each consecutive landed hit in a string is worth a little less
 	if t - f.lastLandedAt < Config.COMBO_WINDOW + 0.35 then
@@ -454,6 +590,14 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 			fx("block", { model = target.model, pos = hitPos, shield = shield, dmg = move.dmg, wound = move.wound })
 		end
 		applyKnockback(target, dir * move.knockback * 0.45, 0.12)
+		-- blocking costs your forearms
+		local armRegion = if math.random() < 0.6 then (if target.southpaw then "rarm" else "larm") else (if target.southpaw then "larm" else "rarm")
+		local armHit = move.dmg * 0.35 * (move.guardDamage or 1) * (if shield then 0.2 else 1)
+		Wounds.forearm(target.model, armHit)
+		local brokeArm = injure(target, armRegion, armHit)
+		if brokeArm and target.rules == "dogfight" then
+			seriousInjury(target, brokeArm)
+		end
 		syncAttributes(target, true)
 		return
 	end
@@ -478,7 +622,7 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 	f.stats.hits += 1
 
 	-- hitstun + interrupt whatever they were throwing
-	local stun = move.hitstun * (if counter then 1.4 else 1)
+	local stun = move.hitstun * (if counter then 1.4 else 1) * target.hitstunMult
 	target.stunUntil = math.max(target.stunUntil, t + stun)
 	target.busyUntil = math.max(target.busyUntil, target.stunUntil)
 	target.attackToken += 1
@@ -491,8 +635,18 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 	applyKnockback(target, vel, if move.knockback > 30 then 0.22 else 0.14)
 
 	-- wounds (persistent, replicated) + FX (blood, camera, hitstop)
+	local legSide = if move.target == "legs" then (if math.random() < 0.5 then "lleg" else "rleg") else nil
+	local region = regionFor(move.target, legSide)
+	local brokeRegion = injure(target, region, dmg)
 	if not armorHit or dmg > 2 then
-		Wounds.add(target.model, move.target, move.wound, dmg, hitPos, f.root.Position)
+		local wound = move.wound
+		if f.rules == "dogfight" and fistStrike and math.random() < 0.55 then
+			wound = "cut" -- brass splits skin
+		end
+		Wounds.add(target.model, move.target, wound, dmg, hitPos, f.root.Position, if legSide == "lleg" then "Left Leg" elseif legSide == "rleg" then "Right Leg" else nil)
+	end
+	if fistStrike and dmg >= 6 then
+		Wounds.bloodyFist(f.model, dmg)
 	end
 	fx("hit", {
 		model = target.model,
@@ -508,11 +662,31 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 		armor = armorHit,
 	})
 
-	if target.hp <= 0 then
+	if target.rules == "dogfight" and target.hp <= 0 then
+		kill(target, move, f)
+	elseif target.rules == "dogfight" and brokeRegion then
+		seriousInjury(target, brokeRegion)
+	elseif target.hp <= 0 then
 		target.hp = 0
 		knockdown(target, move, f)
 	else
-		playAnim(target, move.reaction, 1)
+		-- pick a reaction that fits how hard it landed
+		local reaction = move.reaction
+		local hpFrac = target.hp / target.maxHp
+		if dmg >= 14 and reaction == "hit_head_left" then
+			reaction = "hit_head_left_heavy"
+		elseif dmg >= 14 and reaction == "hit_head_right" then
+			reaction = "hit_head_right_heavy"
+		elseif move.target == "body" and dmg >= 13 then
+			reaction = "hit_double_over"
+		elseif move.target == "legs" and target.injury[region] > (Config.INJURY_LIMITS :: any)[region] * 0.5 then
+			reaction = "hit_knee_buckle"
+		elseif move.target == "head" and hpFrac < 0.35 and math.random() < 0.35 then
+			reaction = "hit_rocked"
+		elseif move.wound == "cut" and math.random() < 0.3 then
+			reaction = "hit_face_cover"
+		end
+		playAnim(target, reaction, 1)
 	end
 	syncAttributes(target, true)
 	syncAttributes(f, true)
@@ -648,7 +822,7 @@ local function standUp(f: Fighter)
 	local t = now()
 	f.downed = false
 	local idx = math.clamp(f.knockdowns, 1, #Config.GETUP_HP_FRACTION)
-	f.hp = Config.MAX_HP * Config.GETUP_HP_FRACTION[idx]
+	f.hp = f.maxHp * Config.GETUP_HP_FRACTION[idx]
 	f.stamina = math.max(f.stamina, 45)
 	f.iframesUntil = t + Config.GETUP_INVULN
 	f.busyUntil = t + 1.1
@@ -662,7 +836,7 @@ local function standUp(f: Fighter)
 end
 
 function CombatService.mash(f: Fighter)
-	if not f.downed or not f.active then
+	if not f.downed or not f.active or f.dead or f.out then
 		return
 	end
 	local t = now()
@@ -757,10 +931,10 @@ function CombatService.init()
 				if f.blocking then
 					f.stamina = math.max(0, f.stamina - Config.BLOCK_STAMINA_DRAIN * dt)
 				elseif t - f.lastStaminaUse > Config.STAMINA_REGEN_DELAY and not f.downed then
-					f.stamina = math.min(Config.MAX_STAMINA, f.stamina + Config.STAMINA_REGEN * dt)
+					f.stamina = math.min(Config.MAX_STAMINA, f.stamina + Config.STAMINA_REGEN * f.staminaRegen * dt)
 				end
 				-- knockdown count
-				if f.downed then
+				if f.downed and not f.dead and not f.out then
 					f.getup = math.max(0, f.getup - Config.GETUP_DECAY * dt)
 					f.model:SetAttribute("GetupProgress", f.getup / f.getupNeeded)
 					if t - f.downedAt > Config.KO_COUNT_SECONDS and not f.stayDownFired then
