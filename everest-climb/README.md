@@ -105,7 +105,11 @@ ice), Climbing Helmet (ice bonks off), Thermos (carry cocoa), Headlamp (see at n
 
 ## Legends (cryptids)
 
-The legends are mostly rumor. Open the **Legends Journal** with **J**.
+The legends are mostly rumor, and they're **rare on purpose**. Nothing spooky
+happens in your first few minutes. Personal scares only happen in fog, storms or
+at night, then leave you alone for 10-20 minutes. The radio reports a rumor
+about every 15-25 minutes. All of this is tunable with the `RUMOR_*`, `EERIE_*`
+and `KNOCK_CHANCE` settings in Config. Open the **Legends Journal** with **J**.
 - **Radio rumors:** every few minutes the expedition radio reports a sighting
   ("a guy called Steve saw something very tall on K2's Shoulder...") and everyone
   gets the rough, grainy analog photo they took. Nobody sees the thing again.
@@ -183,6 +187,7 @@ src/server/  Main          builds the world, starts everything
              Vitals        warmth + energy      Weather   per-mountain weather + day/night
              Progress      checkpoints, Yak Bucks, upgrades, stones, saving
              Tools         ice pick, ladder placement, tent, thermos, checkpoint flag
+             Models        detailed models for all the gear (held, on racks, planted ladders)
 src/client/  Movement      no jumping, ice-pick climbing, wind, gusts, knockback
              Effects       local weather, stud snow, eerie effects, seals, photo walls
              Photo         the grainy analog photo renderer

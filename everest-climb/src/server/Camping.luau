@@ -239,7 +239,7 @@ sleepCamp = function(player: Player, camp: Camp)
 	end
 	local m = Mountains.at(camp.center)
 	local spooky = Weather.isNight() or Weather.isStorm(m.id) or Weather.current(m.id) == "Fog"
-	local knock = spooky and math.random() < 0.4
+	local knock = spooky and math.random() < Config.KNOCK_CHANCE
 
 	Vitals.setSleeping(player, true)
 	root.Anchored = true

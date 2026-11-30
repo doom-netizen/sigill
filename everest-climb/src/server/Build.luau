@@ -246,9 +246,45 @@ end
 function Build.tent(parent: Instance?, cf: CFrame, color: Color3, scale: number?): Model
 	local s = scale or 1
 	local m = Build.model(parent, "Tent")
-	Build.part(m, Vector3.new(6, 4, 3) * s, cf * CFrame.new(-1.5 * s, 2 * s, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart", name = "TentLeft" })
-	Build.part(m, Vector3.new(6, 4, 3) * s, cf * CFrame.new(1.5 * s, 2 * s, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart", name = "TentRight" })
-	Build.part(m, Vector3.new(1.4, 2.4, 0.2) * s, cf * CFrame.new(0, 1.2 * s, -3.05 * s), Build.Colors.Black, { collide = false, smooth = true, name = "Door" })
+	local fabric = Enum.Material.Fabric
+	local trim = color:Lerp(Color3.new(0, 0, 0), 0.35)
+	local metal = Color3.fromRGB(200, 205, 214)
+	local function deco(name: string, size: Vector3, offset: CFrame, col: Color3, mat: Enum.Material?, shape: Enum.PartType?)
+		return Build.part(m, size * s, cf * offset, col, { name = name, smooth = true, collide = false, material = mat or Enum.Material.SmoothPlastic, shape = shape })
+	end
+	local function o(x: number, y: number, z: number): CFrame
+		return CFrame.new(x * s, y * s, z * s)
+	end
+	-- groundsheet
+	deco("Groundsheet", Vector3.new(6.8, 0.1, 6.8), o(0, 0.05, 0), Color3.fromRGB(60, 70, 60), fabric)
+	-- the two fabric walls
+	Build.part(m, Vector3.new(6, 4, 3) * s, cf * o(-1.5, 2, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart", name = "TentLeft", smooth = true, material = fabric })
+	Build.part(m, Vector3.new(6, 4, 3) * s, cf * o(1.5, 2, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart", name = "TentRight", smooth = true, material = fabric })
+	-- darker trim along the bottom edges
+	for _, x in { -2.95, 2.95 } do
+		deco("Trim", Vector3.new(0.12, 0.35, 6.05), o(x, 0.2, 0), trim, fabric)
+	end
+	-- poles: ridge pole + an A at each end
+	deco("RidgePole", Vector3.new(6.8, 0.14, 0.14), o(0, 4.02, 0) * CFrame.Angles(0, math.rad(90), 0), metal, Enum.Material.Metal, Enum.PartType.Cylinder)
+	for _, z in { -3.08, 3.08 } do
+		for _, side in { -1, 1 } do
+			local pole = cf * o(side * 1.5, 2, z) * CFrame.Angles(0, 0, side * math.atan2(3, 4))
+			Build.part(m, Vector3.new(0.12, 5, 0.12) * s, pole, metal, { name = "Pole", smooth = true, collide = false, material = Enum.Material.Metal })
+		end
+	end
+	-- door with a zip and a rolled-up flap
+	deco("Door", Vector3.new(1.6, 2.6, 0.08), o(0, 1.3, -3.05), Color3.fromRGB(25, 25, 30), fabric)
+	deco("Zip", Vector3.new(0.06, 2.6, 0.1), o(0, 1.3, -3.08), Color3.fromRGB(230, 230, 235))
+	deco("Flap", Vector3.new(1.7, 0.35, 0.35), o(0, 2.75, -3.12), trim, fabric, Enum.PartType.Cylinder)
+	-- guy lines and stakes
+	for _, z in { -1, 1 } do
+		local top = Vector3.new(0, 4, z * 3.1) * s
+		local stake = Vector3.new(0, 0.1, z * 5.4) * s
+		local mid = (top + stake) / 2
+		local len = (top - stake).Magnitude
+		Build.part(m, Vector3.new(0.05, 0.05, len), cf * CFrame.lookAt(mid, top), Color3.fromRGB(240, 220, 120), { name = "GuyLine", smooth = true, collide = false })
+		deco("Stake", Vector3.new(0.14, 0.5, 0.14), o(0, 0.25, z * 5.4), Color3.fromRGB(80, 80, 90), Enum.Material.Metal)
+	end
 	return m
 end
 

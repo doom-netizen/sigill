@@ -13,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Mountains = require(Shared:WaitForChild("Mountains"))
 local Build = require(script.Parent.Build)
 local Features = require(script.Parent.Features)
+local Models = require(script.Parent.Models)
 local Mountain = require(script.Parent.Mountain)
 local Progress = require(script.Parent.Progress)
 local Legends = require(script.Parent.Legends)
@@ -74,9 +75,14 @@ local function gearShop(parent: Instance)
 	pp.Triggered:Connect(function(player)
 		Net.OpenShop:FireClient(player)
 	end)
-	-- gear on display
+	-- gear on display: real models on the counter, jackets on the back wall
+	local counterTop = c + Vector3.new(1, 3.6, 0)
+	local toCustomer = CFrame.Angles(0, math.pi, 0) -- model forward (+X) faces the customer (-X)
+	Models.display("Thermos", parent, CFrame.new(counterTop + Vector3.new(0, 0.85, -3.4)) * toCustomer)
+	Models.display("Golden Ice Pick", parent, CFrame.new(counterTop + Vector3.new(0, 1.8, 3.4)) * toCustomer)
+	Models.display("Checkpoint Flag", parent, CFrame.new(counterTop + Vector3.new(0, 0.95, 1.2)) * toCustomer)
 	for i = -1, 1 do
-		Build.onGround(parent, Vector3.new(1.4, 2.4, 0.8), c + Vector3.new(7, 2.5, i * 3.5), flagOf(i), { name = "Jacket" })
+		Build.onGround(parent, Vector3.new(1.4, 2.4, 0.8), c + Vector3.new(7, 2.5, i * 3.5), flagOf(i), { name = "Jacket", material = Enum.Material.Fabric, smooth = true })
 	end
 end
 

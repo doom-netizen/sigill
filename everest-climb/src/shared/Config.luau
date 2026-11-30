@@ -184,6 +184,17 @@ Config.LEGENDS = {
 		rumor = "Every rumor ends the same way: 'it felt like something was watching.' Something was." },
 }
 
+-- How OFTEN scary stuff happens. It's meant to be rare - a story you tell
+-- your friends, not something that happens every few minutes.
+Config.RUMOR_FIRST_DELAY = 600 -- seconds before the first radio rumor + photo
+Config.RUMOR_MIN = 900 -- then one every 15-25 minutes
+Config.RUMOR_MAX = 1500
+Config.EERIE_FIRST_DELAY = 480 -- no personal scares in your first 8 minutes
+Config.EERIE_CHANCE = 0.12 -- checked every 30s, only in fog / storms / at night
+Config.EERIE_COOLDOWN_MIN = 600 -- after something happens: 10-20 min of peace
+Config.EERIE_COOLDOWN_MAX = 1200
+Config.KNOCK_CHANCE = 0.12 -- chance of knocks when sleeping at night / in a storm
+
 Config.RUMOR_SOURCES = {
 	"a Sherpa named Pemba", "a guy called Steve", "a German climber", "two hikers from Ohio",
 	"a weather researcher", "a lost tourist in flip-flops", "a very nervous yak herder", "an influencer (no followers)",

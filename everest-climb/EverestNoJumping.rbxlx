@@ -196,6 +196,17 @@ Config.LEGENDS = {
 		rumor = "Every rumor ends the same way: 'it felt like something was watching.' Something was." },
 }
 
+-- How OFTEN scary stuff happens. It's meant to be rare - a story you tell
+-- your friends, not something that happens every few minutes.
+Config.RUMOR_FIRST_DELAY = 600 -- seconds before the first radio rumor + photo
+Config.RUMOR_MIN = 900 -- then one every 15-25 minutes
+Config.RUMOR_MAX = 1500
+Config.EERIE_FIRST_DELAY = 480 -- no personal scares in your first 8 minutes
+Config.EERIE_CHANCE = 0.12 -- checked every 30s, only in fog / storms / at night
+Config.EERIE_COOLDOWN_MIN = 600 -- after something happens: 10-20 min of peace
+Config.EERIE_COOLDOWN_MAX = 1200
+Config.KNOCK_CHANCE = 0.12 -- chance of knocks when sleeping at night / in a storm
+
 Config.RUMOR_SOURCES = {
 	"a Sherpa named Pemba", "a guy called Steve", "a German climber", "two hikers from Ohio",
 	"a weather researcher", "a lost tourist in flip-flops", "a very nervous yak herder", "an influencer (no followers)",
@@ -785,9 +796,45 @@ end
 function Build.tent(parent: Instance?, cf: CFrame, color: Color3, scale: number?): Model
 	local s = scale or 1
 	local m = Build.model(parent, "Tent")
-	Build.part(m, Vector3.new(6, 4, 3) * s, cf * CFrame.new(-1.5 * s, 2 * s, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart", name = "TentLeft" })
-	Build.part(m, Vector3.new(6, 4, 3) * s, cf * CFrame.new(1.5 * s, 2 * s, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart", name = "TentRight" })
-	Build.part(m, Vector3.new(1.4, 2.4, 0.2) * s, cf * CFrame.new(0, 1.2 * s, -3.05 * s), Build.Colors.Black, { collide = false, smooth = true, name = "Door" })
+	local fabric = Enum.Material.Fabric
+	local trim = color:Lerp(Color3.new(0, 0, 0), 0.35)
+	local metal = Color3.fromRGB(200, 205, 214)
+	local function deco(name: string, size: Vector3, offset: CFrame, col: Color3, mat: Enum.Material?, shape: Enum.PartType?)
+		return Build.part(m, size * s, cf * offset, col, { name = name, smooth = true, collide = false, material = mat or Enum.Material.SmoothPlastic, shape = shape })
+	end
+	local function o(x: number, y: number, z: number): CFrame
+		return CFrame.new(x * s, y * s, z * s)
+	end
+	-- groundsheet
+	deco("Groundsheet", Vector3.new(6.8, 0.1, 6.8), o(0, 0.05, 0), Color3.fromRGB(60, 70, 60), fabric)
+	-- the two fabric walls
+	Build.part(m, Vector3.new(6, 4, 3) * s, cf * o(-1.5, 2, 0) * CFrame.Angles(0, math.rad(90), 0), color, { class = "WedgePart", name = "TentLeft", smooth = true, material = fabric })
+	Build.part(m, Vector3.new(6, 4, 3) * s, cf * o(1.5, 2, 0) * CFrame.Angles(0, math.rad(-90), 0), color, { class = "WedgePart", name = "TentRight", smooth = true, material = fabric })
+	-- darker trim along the bottom edges
+	for _, x in { -2.95, 2.95 } do
+		deco("Trim", Vector3.new(0.12, 0.35, 6.05), o(x, 0.2, 0), trim, fabric)
+	end
+	-- poles: ridge pole + an A at each end
+	deco("RidgePole", Vector3.new(6.8, 0.14, 0.14), o(0, 4.02, 0) * CFrame.Angles(0, math.rad(90), 0), metal, Enum.Material.Metal, Enum.PartType.Cylinder)
+	for _, z in { -3.08, 3.08 } do
+		for _, side in { -1, 1 } do
+			local pole = cf * o(side * 1.5, 2, z) * CFrame.Angles(0, 0, side * math.atan2(3, 4))
+			Build.part(m, Vector3.new(0.12, 5, 0.12) * s, pole, metal, { name = "Pole", smooth = true, collide = false, material = Enum.Material.Metal })
+		end
+	end
+	-- door with a zip and a rolled-up flap
+	deco("Door", Vector3.new(1.6, 2.6, 0.08), o(0, 1.3, -3.05), Color3.fromRGB(25, 25, 30), fabric)
+	deco("Zip", Vector3.new(0.06, 2.6, 0.1), o(0, 1.3, -3.08), Color3.fromRGB(230, 230, 235))
+	deco("Flap", Vector3.new(1.7, 0.35, 0.35), o(0, 2.75, -3.12), trim, fabric, Enum.PartType.Cylinder)
+	-- guy lines and stakes
+	for _, z in { -1, 1 } do
+		local top = Vector3.new(0, 4, z * 3.1) * s
+		local stake = Vector3.new(0, 0.1, z * 5.4) * s
+		local mid = (top + stake) / 2
+		local len = (top - stake).Magnitude
+		Build.part(m, Vector3.new(0.05, 0.05, len), cf * CFrame.lookAt(mid, top), Color3.fromRGB(240, 220, 120), { name = "GuyLine", smooth = true, collide = false })
+		deco("Stake", Vector3.new(0.14, 0.5, 0.14), o(0, 0.25, z * 5.4), Color3.fromRGB(80, 80, 90), Enum.Material.Metal)
+	end
 	return m
 end
 
@@ -1039,7 +1086,7 @@ sleepCamp = function(player: Player, camp: Camp)
 	end
 	local m = Mountains.at(camp.center)
 	local spooky = Weather.isNight() or Weather.isStorm(m.id) or Weather.current(m.id) == "Fog"
-	local knock = spooky and math.random() < 0.4
+	local knock = spooky and math.random() < Config.KNOCK_CHANCE
 
 	Vitals.setSleeping(player, true)
 	root.Anchored = true
@@ -1836,6 +1883,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Mountains = require(Shared:WaitForChild("Mountains"))
 local Build = require(script.Parent.Build)
 local Terrain = require(script.Parent.Terrain)
+local Models = require(script.Parent.Models)
 local Progress = require(script.Parent.Progress)
 local Tools = require(script.Parent.Tools)
 local Vitals = require(script.Parent.Vitals)
@@ -2006,12 +2054,15 @@ local function buildBaseCamp(world: Instance, m: Spec)
 	Features.yakStation(f, m, c + Vector3.new(14, 0, -30), Vector3.new(-1, 0, 0))
 
 	-- a gear rack in case you somehow lost your kit
-	local rack = Build.onGround(f, Vector3.new(4, 3, 4), c + Vector3.new(-18, 0, -16), C.Wood, { name = "GearRack" })
-	Build.part(f, Vector3.new(0.4, 3, 0.4), CFrame.new(rack.Position + Vector3.new(-0.8, 3, 0)), C.WoodDark)
-	Build.part(f, Vector3.new(0.3, 0.4, 2), CFrame.new(rack.Position + Vector3.new(-0.8, 4.4, -0.5)), C.Metal)
-	for y = -1, 1 do
-		Build.part(f, Vector3.new(1.4, 0.2, 0.2), CFrame.new(rack.Position + Vector3.new(0.9, 3 + y, 0)), C.Metal)
+	local rack = Build.onGround(f, Vector3.new(4, 3, 8), c + Vector3.new(-18, 0, -16), C.Wood, { name = "GearRack" })
+	local top = rack.Position + Vector3.new(0, 1.5, 0)
+	Build.part(f, Vector3.new(0.4, 0.4, 8.4), CFrame.new(top + Vector3.new(-1.6, 5.2, 0)), C.WoodDark, { name = "RackBar" })
+	for _, z in { -3.9, 3.9 } do
+		Build.part(f, Vector3.new(0.4, 5.4, 0.4), CFrame.new(top + Vector3.new(-1.6, 2.5, z)), C.WoodDark, { name = "RackPost" })
 	end
+	Models.display("Ice Pick", f, CFrame.new(top + Vector3.new(0, 1.9, -2.6)))
+	Models.display("Ladder", f, CFrame.new(top + Vector3.new(0, 2.4, -0.2)))
+	Models.display("Tent", f, CFrame.new(top + Vector3.new(0, 1.45, 2.6)))
 	local pp = Build.prompt(rack, "Restock Gear", "Gear Rack", 10)
 	pp.Triggered:Connect(function(player)
 		Progress.restockGear(player)
@@ -2344,6 +2395,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Mountains = require(Shared:WaitForChild("Mountains"))
 local Build = require(script.Parent.Build)
 local Features = require(script.Parent.Features)
+local Models = require(script.Parent.Models)
 local Mountain = require(script.Parent.Mountain)
 local Progress = require(script.Parent.Progress)
 local Legends = require(script.Parent.Legends)
@@ -2405,9 +2457,14 @@ local function gearShop(parent: Instance)
 	pp.Triggered:Connect(function(player)
 		Net.OpenShop:FireClient(player)
 	end)
-	-- gear on display
+	-- gear on display: real models on the counter, jackets on the back wall
+	local counterTop = c + Vector3.new(1, 3.6, 0)
+	local toCustomer = CFrame.Angles(0, math.pi, 0) -- model forward (+X) faces the customer (-X)
+	Models.display("Thermos", parent, CFrame.new(counterTop + Vector3.new(0, 0.85, -3.4)) * toCustomer)
+	Models.display("Golden Ice Pick", parent, CFrame.new(counterTop + Vector3.new(0, 1.8, 3.4)) * toCustomer)
+	Models.display("Checkpoint Flag", parent, CFrame.new(counterTop + Vector3.new(0, 0.95, 1.2)) * toCustomer)
 	for i = -1, 1 do
-		Build.onGround(parent, Vector3.new(1.4, 2.4, 0.8), c + Vector3.new(7, 2.5, i * 3.5), flagOf(i), { name = "Jacket" })
+		Build.onGround(parent, Vector3.new(1.4, 2.4, 0.8), c + Vector3.new(7, 2.5, i * 3.5), flagOf(i), { name = "Jacket", material = Enum.Material.Fabric, smooth = true })
 	end
 end
 
@@ -2916,7 +2973,8 @@ local function aloneNear(player: Player, pos: Vector3): boolean
 	return true
 end
 
-local function eerieTick(player: Player, root: BasePart)
+-- returns true if something actually happened
+local function eerieTick(player: Player, root: BasePart): boolean
 	local m, on = Mountains.at(root.Position)
 	local w = Weather.current(m.id)
 	local night = Weather.isNight()
@@ -2925,7 +2983,7 @@ local function eerieTick(player: Player, root: BasePart)
 	local snowy = w == "Snow" or stormy
 	local spooky = foggy or night or stormy
 	if not spooky then
-		return
+		return false
 	end
 	local roll = math.random()
 	local alone = aloneNear(player, root.Position)
@@ -2946,32 +3004,46 @@ local function eerieTick(player: Player, root: BasePart)
 		Net.Eerie:FireClient(player, "footsteps")
 	elseif night and roll < 0.72 then
 		Net.Eerie:FireClient(player, "lights")
+	else
+		return false
 	end
+	return true
 end
 
+-- Scary stuff is RARE on purpose. See the EERIE_* / RUMOR_* knobs in Config.
 function Legends.start()
+	local function onPlayer(p: Player)
+		-- nothing spooky for the first few minutes of a visit
+		nextGlimpse[p] = os.clock() + Config.EERIE_FIRST_DELAY
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		onPlayer(p)
+	end
 	Players.PlayerRemoving:Connect(function(p)
 		nextGlimpse[p] = nil
 	end)
-	-- the radio
+	-- the radio: a rumor (and its photo) once in a long while
 	task.spawn(function()
-		task.wait(90)
+		task.wait(Config.RUMOR_FIRST_DELAY)
 		while true do
-			broadcastRumor()
-			task.wait(math.random(240, 420))
+			if #Players:GetPlayers() > 0 then
+				broadcastRumor()
+			end
+			task.wait(math.random(Config.RUMOR_MIN, Config.RUMOR_MAX))
 		end
 	end)
-	-- personal encounters
+	-- personal encounters: only in fog / storms / at night, and with a long
+	-- cooldown after anything happens
 	task.spawn(function()
 		while true do
-			task.wait(15)
+			task.wait(30)
 			local now = os.clock()
 			for _, p in Players:GetPlayers() do
 				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if root and not Vitals.isSleeping(p) and not p:GetAttribute("Frozen") and now > (nextGlimpse[p] or 0) then
-					if math.random() < 0.5 then
-						nextGlimpse[p] = now + math.random(60, 120)
-						eerieTick(p, root)
+					if math.random() < Config.EERIE_CHANCE and eerieTick(p, root) then
+						nextGlimpse[p] = now + math.random(Config.EERIE_COOLDOWN_MIN, Config.EERIE_COOLDOWN_MAX)
 					end
 				end
 			end
@@ -3200,6 +3272,236 @@ Legends.start()
       </Item>
       <Item class="ModuleScript" referent="15">
         <Properties>
+          <string name="Name">Models</string>
+          <string name="Source"><![CDATA[-- Models: detailed, multi-part models for the gear.
+--
+-- Every builder works in a local space where +Z is UP the tool, +X points
+-- FORWARD (away from the climber) and +Y is to the climber's right. The part
+-- named "Handle" sits exactly where the hand holds it. That matches the grip
+-- settings used by Tools (GripUp = Z, GripForward = -X), so the same builder
+-- makes both the held tool and the display copies on racks.
+
+local Build = require(script.Parent.Build)
+
+local C = Build.Colors
+local Models = {}
+
+local METAL = Enum.Material.Metal
+local WOOD = Enum.Material.Wood
+local FABRIC = Enum.Material.Fabric
+local PLASTIC = Enum.Material.SmoothPlastic
+
+local STEEL = Color3.fromRGB(196, 202, 212)
+local STEEL_DARK = Color3.fromRGB(120, 126, 138)
+local ALU = Color3.fromRGB(214, 218, 224)
+local RUBBER = Color3.fromRGB(32, 32, 38)
+local ACCENT = Color3.fromRGB(255, 120, 20)
+
+-- axis helpers for cylinders (a Cylinder's axis is its local X)
+local ALONG_Z = CFrame.Angles(0, math.rad(90), 0)
+local ALONG_Y = CFrame.Angles(0, 0, math.rad(90))
+
+export type Add = (name: string, size: Vector3, at: CFrame, color: Color3, material: Enum.Material?, extra: Build.PartOpts?) -> BasePart
+
+-- Make an "add a part" function that places parts relative to `origin`.
+function Models.maker(parent: Instance, origin: CFrame): (Add, { BasePart })
+	local parts: { BasePart } = {}
+	local function add(name: string, size: Vector3, at: CFrame, color: Color3, material: Enum.Material?, extra: Build.PartOpts?): BasePart
+		local o: Build.PartOpts = {}
+		for k, v in (extra or {}) :: any do
+			(o :: any)[k] = v
+		end
+		o.name = name
+		o.smooth = true
+		o.material = material or PLASTIC
+		local p = Build.part(parent, size, origin * at, color, o)
+		table.insert(parts, p)
+		return p
+	end
+	return add, parts
+end
+
+local function at(x: number, y: number, z: number): CFrame
+	return CFrame.new(x, y, z)
+end
+
+---------------------------------------------------------------------------
+-- ICE PICK: rubber grip, oval steel shaft, spike, head with a toothed pick
+-- pointing forward and an adze behind, and a wrist leash.
+---------------------------------------------------------------------------
+function Models.icePick(add: Add, golden: boolean?)
+	local metal = if golden then C.Gold else STEEL
+	local dark = if golden then Color3.fromRGB(200, 150, 20) else STEEL_DARK
+	local accent = if golden then Color3.fromRGB(255, 240, 170) else ACCENT
+	add("Handle", Vector3.new(0.34, 0.4, 1.3), at(0, 0, 0), RUBBER, FABRIC)
+	for _, z in { -0.42, 0, 0.42 } do
+		add("GripRidge", Vector3.new(0.38, 0.44, 0.08), at(0, 0, z), Color3.fromRGB(60, 60, 68), PLASTIC)
+	end
+	add("Ferrule", Vector3.new(0.32, 0.42, 0.14), at(0, 0, 0.72), accent, PLASTIC)
+	add("Ferrule", Vector3.new(0.32, 0.42, 0.14), at(0, 0, -0.72), accent, PLASTIC)
+	add("ShaftUpper", Vector3.new(0.24, 0.34, 1.9), at(0, 0, 1.7), metal, METAL, { reflectance = 0.15 })
+	add("ShaftLower", Vector3.new(0.24, 0.34, 0.5), at(0, 0, -1.0), metal, METAL, { reflectance = 0.15 })
+	add("Spike", Vector3.new(0.16, 0.22, 0.35), at(0, 0, -1.42), dark, METAL)
+	add("SpikeTip", Vector3.new(0.08, 0.12, 0.2), at(0, 0, -1.68), dark, METAL)
+	-- head
+	local head = add("HeadBlock", Vector3.new(0.42, 0.42, 0.72), at(0, 0, 2.95), metal, METAL, { reflectance = 0.2 })
+	add("HeadCap", Vector3.new(0.46, 0.46, 0.1), at(0, 0, 3.33), accent, PLASTIC)
+	add("HeadRivet", Vector3.new(0.12, 0.5, 0.12), at(0, 0, 2.95), dark, METAL, { shape = Enum.PartType.Ball })
+	-- the pick: a long blade pointing forward, drooping, with teeth underneath
+	add("Pick", Vector3.new(1.0, 0.12, 0.3), at(0.68, 0, 2.9) * CFrame.Angles(0, math.rad(12), 0), metal, METAL, { reflectance = 0.2 })
+	add("PickTip", Vector3.new(0.55, 0.1, 0.17), at(1.38, 0, 2.66) * CFrame.Angles(0, math.rad(28), 0), dark, METAL)
+	for i, x in { 0.55, 0.8, 1.05 } do
+		add("Tooth", Vector3.new(0.09, 0.12, 0.1), at(x, 0, 2.74 - i * 0.04) * CFrame.Angles(0, math.rad(45), 0), dark, METAL)
+	end
+	-- the adze: a flat blade behind
+	add("Adze", Vector3.new(0.72, 0.4, 0.07), at(-0.55, 0, 3.0) * CFrame.Angles(0, math.rad(-12), 0), metal, METAL, { reflectance = 0.2 })
+	add("AdzeEdge", Vector3.new(0.08, 0.5, 0.1), at(-0.92, 0, 2.92), dark, METAL)
+	-- wrist leash
+	add("Leash", Vector3.new(0.05, 0.05, 2.0), at(-0.2, 0.18, 1.6) * CFrame.Angles(math.rad(6), 0, 0), Color3.fromRGB(40, 90, 200), FABRIC)
+	add("LeashLoop", Vector3.new(0.06, 0.5, 0.6), at(-0.24, 0.24, 0.45), Color3.fromRGB(40, 90, 200), FABRIC)
+	if golden then
+		local s = Instance.new("Sparkles")
+		s.SparkleColor = Color3.fromRGB(255, 230, 120)
+		s.Parent = head
+	end
+end
+
+---------------------------------------------------------------------------
+-- LADDER (folded, carried): aluminium rails with joints, rungs, rubber feet
+---------------------------------------------------------------------------
+function Models.ladderFolded(add: Add)
+	-- the grip is an invisible block inside the middle rung (handles must not be rotated)
+	add("Handle", Vector3.new(0.2, 0.6, 0.2), at(0.25, 0, 0), ALU, METAL, { transparency = 1 })
+	for _, y in { -0.72, 0.72 } do
+		add("Rail", Vector3.new(0.14, 0.26, 4.4), at(0.25, y, 0), ALU, METAL, { reflectance = 0.15 })
+		add("Hinge", Vector3.new(0.24, 0.34, 0.3), at(0.25, y, 0.55), ACCENT, PLASTIC)
+		add("Hinge", Vector3.new(0.24, 0.34, 0.3), at(0.25, y, -0.95), ACCENT, PLASTIC)
+		add("Foot", Vector3.new(0.2, 0.34, 0.22), at(0.25, y, -2.28), RUBBER, PLASTIC)
+		add("Cap", Vector3.new(0.18, 0.3, 0.16), at(0.25, y, 2.27), RUBBER, PLASTIC)
+	end
+	for _, z in { -1.65, -0.85, 0, 0.85, 1.65 } do
+		add("Rung", Vector3.new(1.3, 0.14, 0.14), at(0.25, 0, z) * ALONG_Y, ALU, METAL, { shape = Enum.PartType.Cylinder })
+	end
+	add("Label", Vector3.new(0.05, 0.9, 0.3), at(0.33, 0, 1.25), Color3.fromRGB(255, 210, 40), PLASTIC)
+end
+
+---------------------------------------------------------------------------
+-- TENT (packed): a stuff sack with compression straps and poles poking out
+---------------------------------------------------------------------------
+function Models.tentPack(add: Add)
+	local bag = Color3.fromRGB(230, 110, 30)
+	add("Handle", Vector3.new(0.2, 0.7, 0.2), at(0, 0, 0), RUBBER, FABRIC)
+	add("Bag", Vector3.new(2.3, 1.1, 1.1), at(0.1, 0, -0.78) * ALONG_Y, bag, FABRIC, { shape = Enum.PartType.Cylinder })
+	for _, y in { -1.16, 1.16 } do
+		add("BagEnd", Vector3.new(0.08, 1.12, 1.12), at(0.1, y, -0.78) * ALONG_Y, Color3.fromRGB(150, 60, 15), FABRIC, { shape = Enum.PartType.Cylinder })
+	end
+	for _, y in { -0.6, 0.6 } do
+		add("Strap", Vector3.new(0.14, 1.16, 1.16), at(0.1, y, -0.78) * ALONG_Y, RUBBER, FABRIC, { shape = Enum.PartType.Cylinder })
+		add("Buckle", Vector3.new(0.1, 0.2, 0.16), at(0.68, y, -0.78), STEEL_DARK, METAL)
+	end
+	for _, z in { -0.55, -1.0 } do
+		add("Pole", Vector3.new(0.08, 0.8, 0.08), at(0.25, 1.52, z), ALU, METAL)
+	end
+	add("Carry", Vector3.new(0.08, 0.08, 0.5), at(0, -0.3, -0.22), RUBBER, FABRIC)
+	add("Carry", Vector3.new(0.08, 0.08, 0.5), at(0, 0.3, -0.22), RUBBER, FABRIC)
+end
+
+---------------------------------------------------------------------------
+-- THERMOS: steel-and-red bottle with a cup lid and a label
+---------------------------------------------------------------------------
+function Models.thermos(add: Add)
+	local red = Color3.fromRGB(190, 30, 35)
+	add("Handle", Vector3.new(0.5, 0.5, 1.2), at(0, 0, 0), red, METAL, { transparency = 1 })
+	add("Body", Vector3.new(1.4, 0.62, 0.62), at(0, 0, 0) * ALONG_Z, red, METAL, { shape = Enum.PartType.Cylinder, reflectance = 0.1 })
+	add("Base", Vector3.new(0.14, 0.64, 0.64), at(0, 0, -0.74) * ALONG_Z, STEEL, METAL, { shape = Enum.PartType.Cylinder })
+	add("Neck", Vector3.new(0.18, 0.56, 0.56), at(0, 0, 0.78) * ALONG_Z, STEEL, METAL, { shape = Enum.PartType.Cylinder })
+	add("Cap", Vector3.new(0.36, 0.66, 0.66), at(0, 0, 1.02) * ALONG_Z, STEEL, METAL, { shape = Enum.PartType.Cylinder, reflectance = 0.25 })
+	add("CupLip", Vector3.new(0.06, 0.68, 0.68), at(0, 0, 1.2) * ALONG_Z, RUBBER, PLASTIC, { shape = Enum.PartType.Cylinder })
+	for _, z in { -0.45, 0.45 } do
+		add("Band", Vector3.new(0.06, 0.64, 0.64), at(0, 0, z) * ALONG_Z, STEEL, METAL, { shape = Enum.PartType.Cylinder })
+	end
+	-- front face points forward (+X), text reads upward (+Z)
+	local labelCf = at(0.31, 0, 0) * CFrame.fromMatrix(Vector3.zero, Vector3.new(0, -1, 0), Vector3.new(0, 0, 1))
+	local label = add("Label", Vector3.new(0.42, 0.55, 0.04), labelCf, Color3.fromRGB(250, 240, 220), PLASTIC)
+	Build.label(label, "COCOA", Enum.NormalId.Front, { color = red })
+end
+
+---------------------------------------------------------------------------
+-- CHECKPOINT FLAG (carried): pole, gold finial and a little banner
+---------------------------------------------------------------------------
+function Models.flag(add: Add)
+	add("Handle", Vector3.new(0.22, 0.22, 0.9), at(0, 0, 0), RUBBER, FABRIC)
+	add("Pole", Vector3.new(0.12, 0.12, 4.6), at(0, 0, 1.4), ALU, METAL, { reflectance = 0.2 })
+	add("Spike", Vector3.new(0.1, 0.1, 0.5), at(0, 0, -0.7), STEEL_DARK, METAL)
+	add("Finial", Vector3.new(0.34, 0.34, 0.34), at(0, 0, 3.8), C.Gold, METAL, { shape = Enum.PartType.Ball, reflectance = 0.3 })
+	add("Banner", Vector3.new(1.8, 0.05, 1.1), at(-0.95, 0, 3.05), C.Gold, FABRIC)
+	add("BannerStripe", Vector3.new(1.8, 0.06, 0.22), at(-0.95, 0, 2.62), ACCENT, FABRIC)
+	add("Grommet", Vector3.new(0.14, 0.08, 0.14), at(-0.08, 0, 3.5), STEEL_DARK, METAL)
+	add("Grommet", Vector3.new(0.14, 0.08, 0.14), at(-0.08, 0, 2.6), STEEL_DARK, METAL)
+end
+
+---------------------------------------------------------------------------
+-- display copies (anchored, standing upright at `cf`)
+---------------------------------------------------------------------------
+local UPRIGHT = CFrame.Angles(math.rad(-90), 0, 0) -- local +Z -> world up
+
+function Models.display(kind: string, parent: Instance, base: CFrame): Model
+	local m = Build.model(parent, kind)
+	local origin = base * UPRIGHT
+	local add, parts = Models.maker(m, origin)
+	if kind == "Ice Pick" then
+		Models.icePick(add)
+	elseif kind == "Golden Ice Pick" then
+		Models.icePick(add, true)
+	elseif kind == "Ladder" then
+		Models.ladderFolded(add)
+	elseif kind == "Tent" then
+		Models.tentPack(add)
+	elseif kind == "Thermos" then
+		Models.thermos(add)
+	elseif kind == "Checkpoint Flag" then
+		Models.flag(add)
+	end
+	for _, p in parts do
+		p.CanCollide = false
+		p.CanTouch = false
+	end
+	return m
+end
+
+---------------------------------------------------------------------------
+-- a planted ladder: real-looking aluminium ladder around the (invisible)
+-- climbable TrussPart. `truss` is vertical; `normal` points away from the wall.
+---------------------------------------------------------------------------
+function Models.plantedLadder(truss: BasePart, normal: Vector3)
+	local len = truss.Size.Y
+	local center = truss.Position
+	local frame = CFrame.lookAt(center, center + normal) -- -Z (look) points away from wall
+	local side = frame.RightVector
+	local function part(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?)
+		local p = Build.part(truss, size, cf, color, { name = name, smooth = true, material = mat, collide = false, shape = shape, reflectance = 0.12 })
+		p.CanQuery = false
+		return p
+	end
+	for _, s in { -0.9, 0.9 } do
+		part("Rail", Vector3.new(0.22, len, 0.45), CFrame.new(center + side * s) * frame.Rotation, ALU, METAL)
+		part("Foot", Vector3.new(0.4, 0.3, 0.7), CFrame.new(center + side * s - Vector3.new(0, len / 2 - 0.15, 0)) * frame.Rotation, RUBBER, PLASTIC)
+		part("Hook", Vector3.new(0.25, 0.25, 0.9), CFrame.new(center + side * s + Vector3.new(0, len / 2 - 0.1, 0) - normal * 0.4) * frame.Rotation, STEEL_DARK, METAL)
+		for y = -len / 2 + 3, len / 2 - 1, 4 do
+			part("Joint", Vector3.new(0.3, 0.3, 0.52), CFrame.new(center + side * s + Vector3.new(0, y, 0)) * frame.Rotation, ACCENT, PLASTIC)
+		end
+	end
+	for y = -len / 2 + 1, len / 2 - 0.5, 1 do
+		part("Rung", Vector3.new(1.8, 0.16, 0.16), CFrame.new(center + Vector3.new(0, y, 0)) * CFrame.fromMatrix(Vector3.zero, side, Vector3.yAxis), ALU, METAL, Enum.PartType.Cylinder)
+	end
+end
+
+return Models
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="16">
+        <Properties>
           <string name="Name">Mountain</string>
           <string name="Source"><![CDATA[-- Mountain: the valley floor between the three mountains - ground, forests,
 -- boulders, and the hidden spots for Lake Brr and the Lost Sock Dimension.
@@ -3353,7 +3655,7 @@ return Mountain
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[-- Net: the game's RemoteEvents. Client -> server events (SledDown,
@@ -3402,7 +3704,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">PersonalCheckpoint</string>
           <string name="Source"><![CDATA[-- PersonalCheckpoint: the "Personal Checkpoint" GAME PASS.
@@ -3580,7 +3882,7 @@ return PersonalCheckpoint
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">Progress</string>
           <string name="Source"><![CDATA[-- Progress: checkpoints, respawning, crevasse hazards, secrets, Yeti clues,
@@ -4374,7 +4676,7 @@ return Progress
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="19">
+      <Item class="ModuleScript" referent="20">
         <Properties>
           <string name="Name">Terrain</string>
           <string name="Source"><![CDATA[-- Terrain: builds each mountain as a rough heightmap of studded stone
@@ -4611,7 +4913,7 @@ return Terrain
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="20">
+      <Item class="ModuleScript" referent="21">
         <Properties>
           <string name="Name">Tools</string>
           <string name="Source"><![CDATA[-- Tools: Ice Pick, Ladder, Tent, Thermos (+ Golden Ice Pick, Checkpoint Flag).
@@ -4634,6 +4936,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Build = require(script.Parent.Build)
 local Net = require(script.Parent.Net)
+local Models = require(script.Parent.Models)
 
 local C = Build.Colors
 local Tools = {}
@@ -4648,80 +4951,53 @@ local function weld(a: BasePart, b: BasePart)
 	w.Parent = a
 end
 
-local function makeTool(name: string, tip: string, build: (handle: BasePart, tool: Tool) -> ()): Tool
+-- Build a Tool from one of the Models builders. The part named "Handle" is
+-- where the hand grips; everything else is welded to it. The grip is set up
+-- so the model's +Z points up out of the fist and +X points forward.
+local function makeTool(name: string, tip: string, build: (Models.Add) -> ()): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = name
 	tool.ToolTip = tip
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.4, 2, 0.4)
-	handle.TopSurface = Enum.SurfaceType.Studs
-	handle.BottomSurface = Enum.SurfaceType.Inlet
-	handle.Parent = tool
-	build(handle, tool)
-	for _, d in tool:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.CanCollide = false
-			d.Massless = true
+	local add, parts = Models.maker(tool, CFrame.identity)
+	build(add)
+	local handle: BasePart? = nil
+	for _, p in parts do
+		if p.Name == "Handle" then
+			handle = p
 		end
 	end
+	assert(handle, name .. " model has no Handle")
+	for _, p in parts do
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Massless = true
+		if p ~= handle then
+			weld(handle :: BasePart, p)
+		end
+	end
+	tool.GripPos = Vector3.zero
+	tool.GripForward = Vector3.new(-1, 0, 0)
+	tool.GripRight = Vector3.new(0, 1, 0)
+	tool.GripUp = Vector3.new(0, 0, 1)
 	tool.Parent = ServerStorage
 	return tool
 end
 
-local function axe(name: string, shaft: Color3, head: Color3, tip: string)
-	templates[name] = makeTool(name, tip, function(h, tool)
-		h.Color = shaft
-		h.Size = Vector3.new(0.4, 3, 0.4)
-		local p1 = Build.part(tool, Vector3.new(0.3, 0.4, 2), h.CFrame * CFrame.new(0, 1.4, -0.5), head, { name = "Head", reflectance = 0.2 })
-		weld(h, p1)
-		local p2 = Build.part(tool, Vector3.new(0.3, 0.6, 0.3), h.CFrame * CFrame.new(0, 1.2, -1.4), head, { name = "Pick", reflectance = 0.2 })
-		weld(h, p2)
-		tool.GripPos = Vector3.new(0, -0.6, 0)
-	end)
-end
-
 local function buildTemplates()
-	axe("Ice Pick", C.WoodDark, C.Metal, "Walk into any rock face to climb. Let go of W to hang.")
-	axe("Golden Ice Pick", C.Gold, C.Gold, "LEGEND GEAR: climbs twice as fast")
-
-	templates["Ladder"] = makeTool("Ladder", "Face a wall and click to plant it. Click it again to pick it up.", function(h, tool)
-		h.Color = C.Metal
-		h.Size = Vector3.new(0.3, 4, 0.3)
-		local rail = Build.part(tool, Vector3.new(0.3, 4, 0.3), h.CFrame * CFrame.new(1.2, 0, 0), C.Metal, { name = "Rail" })
-		weld(h, rail)
-		for i = -1, 1 do
-			local rung = Build.part(tool, Vector3.new(1.2, 0.2, 0.2), h.CFrame * CFrame.new(0.6, i * 1.2, 0), C.Metal, { name = "Rung" })
-			weld(h, rung)
-		end
-		tool.GripPos = Vector3.new(-0.6, 0, 0)
+	templates["Ice Pick"] = makeTool("Ice Pick", "Walk into any rock face to climb. Let go of W to hang.", function(add)
+		Models.icePick(add)
 	end)
-
-	templates["Checkpoint Flag"] = makeTool("Checkpoint Flag", "GAME PASS: click to plant your personal checkpoint. Click near it to pick it up.", function(h, tool)
-		h.Color = C.Metal
-		h.Size = Vector3.new(0.3, 4, 0.3)
-		local flag = Build.part(tool, Vector3.new(0.15, 1.2, 1.8), h.CFrame * CFrame.new(0, 1.3, 0.9), C.Gold, { name = "Flag", neon = true })
-		weld(h, flag)
+	templates["Golden Ice Pick"] = makeTool("Golden Ice Pick", "LEGEND GEAR: climbs twice as fast", function(add)
+		Models.icePick(add, true)
 	end)
-
-	templates["Tent"] = makeTool("Tent", "Click to set up camp (works on ice walls and ladders too!)", function(h, tool)
-		h.Color = C.Orange
-		h.Size = Vector3.new(1.2, 2.4, 1.2)
-		local strap = Build.part(tool, Vector3.new(1.3, 0.3, 1.3), h.CFrame * CFrame.new(0, 0.6, 0), C.Black, { name = "Strap" })
-		weld(h, strap)
-		local strap2 = Build.part(tool, Vector3.new(1.3, 0.3, 1.3), h.CFrame * CFrame.new(0, -0.6, 0), C.Black, { name = "Strap" })
-		weld(h, strap2)
-	end)
-
-	templates["Thermos"] = makeTool("Thermos", "Click to drink hot cocoa (refills at camps and when you sleep)", function(h, tool)
-		h.Color = C.Red
-		h.Size = Vector3.new(0.7, 1.8, 0.7)
-		local cap = Build.part(tool, Vector3.new(0.75, 0.4, 0.75), h.CFrame * CFrame.new(0, 1.1, 0), C.Metal, { name = "Cap" })
-		weld(h, cap)
-	end)
+	templates["Ladder"] = makeTool("Ladder", "Face a wall and click to plant it. Click it again to pick it up.", Models.ladderFolded)
+	templates["Checkpoint Flag"] = makeTool("Checkpoint Flag", "GAME PASS: click to plant your personal checkpoint. Click near it to pick it up.", Models.flag)
+	templates["Tent"] = makeTool("Tent", "Click to set up camp (works hanging on a cliff or ladder too!)", Models.tentPack)
+	templates["Thermos"] = makeTool("Thermos", "Click to drink hot cocoa (refills at camps and when you sleep)", Models.thermos)
 end
 
 local function hasTool(player: Player, name: string): boolean
@@ -4842,10 +5118,12 @@ local function useLadder(player: Player)
 	t.Size = Vector3.new(2, len, 2)
 	t.CFrame = CFrame.lookAt(base + Vector3.new(0, len / 2, 0), base + Vector3.new(0, len / 2, 0) - normal)
 	t.Color = C.Orange
+	t.Transparency = 1 -- the climbable truss is invisible; the model below is what you see
 	t:SetAttribute("Normal", normal)
 	t:SetAttribute("Owner", player.UserId)
 	CollectionService:AddTag(t, "ClimbWall")
 	t.Parent = ladderFolder or workspace
+	Models.plantedLadder(t, normal)
 	ladders[player] = t
 end
 
@@ -4908,7 +5186,7 @@ return Tools
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="21">
+      <Item class="ModuleScript" referent="22">
         <Properties>
           <string name="Name">Vitals</string>
           <string name="Source"><![CDATA[-- Vitals: Warmth and Energy (0-100 each).
@@ -5160,7 +5438,7 @@ return Vitals
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="22">
+      <Item class="ModuleScript" referent="23">
         <Properties>
           <string name="Name">Weather</string>
           <string name="Source"><![CDATA[-- Weather: every mountain runs its own weather cycle (Fuji is mild, K2 is
@@ -5276,7 +5554,7 @@ return Weather
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="23">
+  <Item class="StarterPlayer" referent="24">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <bool name="AutoJumpEnabled">false</bool>
@@ -5284,15 +5562,15 @@ return Weather
       <bool name="CharacterUseJumpPower">true</bool>
       <float name="CharacterWalkSpeed">18</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="24">
+    <Item class="StarterPlayerScripts" referent="25">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="25">
+      <Item class="Folder" referent="26">
         <Properties>
           <string name="Name">Everest</string>
         </Properties>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">Effects</string>
             <string name="Source"><![CDATA[-- Effects: everything visual that only needs to happen on your screen.
@@ -5846,7 +6124,7 @@ return Effects
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">HUD</string>
             <string name="Source"><![CDATA[-- HUD: altitude, temperature, warmth, energy, weather, clock, progress,
@@ -6471,7 +6749,7 @@ return HUD
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="28">
+        <Item class="LocalScript" referent="29">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[-- PEAKS: NO JUMPING ALLOWED - client entry point.
@@ -6486,7 +6764,7 @@ HUD.init()
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">Menus</string>
             <string name="Source"><![CDATA[-- Menus: Gary's Gear Shop, the Legends Journal (with every grainy photo
@@ -6830,7 +7108,7 @@ return Menus
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[-- Movement: no jumping, ice-pick climbing on any rock face, wind that slows you
@@ -7074,7 +7352,7 @@ return Movement
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">Photo</string>
             <string name="Source"><![CDATA[-- Photo: renders a rough, grainy, analog-looking "photo" of a legend.
@@ -7371,7 +7649,7 @@ return Photo
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">UI</string>
             <string name="Source"><![CDATA[-- UI: shared helpers for building Roblox GUIs in code.
@@ -7458,7 +7736,7 @@ return UI
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="33">
+  <Item class="Workspace" referent="34">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>

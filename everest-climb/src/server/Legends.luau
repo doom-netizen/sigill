@@ -305,7 +305,8 @@ local function aloneNear(player: Player, pos: Vector3): boolean
 	return true
 end
 
-local function eerieTick(player: Player, root: BasePart)
+-- returns true if something actually happened
+local function eerieTick(player: Player, root: BasePart): boolean
 	local m, on = Mountains.at(root.Position)
 	local w = Weather.current(m.id)
 	local night = Weather.isNight()
@@ -314,7 +315,7 @@ local function eerieTick(player: Player, root: BasePart)
 	local snowy = w == "Snow" or stormy
 	local spooky = foggy or night or stormy
 	if not spooky then
-		return
+		return false
 	end
 	local roll = math.random()
 	local alone = aloneNear(player, root.Position)
@@ -335,32 +336,46 @@ local function eerieTick(player: Player, root: BasePart)
 		Net.Eerie:FireClient(player, "footsteps")
 	elseif night and roll < 0.72 then
 		Net.Eerie:FireClient(player, "lights")
+	else
+		return false
 	end
+	return true
 end
 
+-- Scary stuff is RARE on purpose. See the EERIE_* / RUMOR_* knobs in Config.
 function Legends.start()
+	local function onPlayer(p: Player)
+		-- nothing spooky for the first few minutes of a visit
+		nextGlimpse[p] = os.clock() + Config.EERIE_FIRST_DELAY
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		onPlayer(p)
+	end
 	Players.PlayerRemoving:Connect(function(p)
 		nextGlimpse[p] = nil
 	end)
-	-- the radio
+	-- the radio: a rumor (and its photo) once in a long while
 	task.spawn(function()
-		task.wait(90)
+		task.wait(Config.RUMOR_FIRST_DELAY)
 		while true do
-			broadcastRumor()
-			task.wait(math.random(240, 420))
+			if #Players:GetPlayers() > 0 then
+				broadcastRumor()
+			end
+			task.wait(math.random(Config.RUMOR_MIN, Config.RUMOR_MAX))
 		end
 	end)
-	-- personal encounters
+	-- personal encounters: only in fog / storms / at night, and with a long
+	-- cooldown after anything happens
 	task.spawn(function()
 		while true do
-			task.wait(15)
+			task.wait(30)
 			local now = os.clock()
 			for _, p in Players:GetPlayers() do
 				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if root and not Vitals.isSleeping(p) and not p:GetAttribute("Frozen") and now > (nextGlimpse[p] or 0) then
-					if math.random() < 0.5 then
-						nextGlimpse[p] = now + math.random(60, 120)
-						eerieTick(p, root)
+					if math.random() < Config.EERIE_CHANCE and eerieTick(p, root) then
+						nextGlimpse[p] = now + math.random(Config.EERIE_COOLDOWN_MIN, Config.EERIE_COOLDOWN_MAX)
 					end
 				end
 			end

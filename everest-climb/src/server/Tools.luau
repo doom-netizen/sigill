@@ -18,6 +18,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Build = require(script.Parent.Build)
 local Net = require(script.Parent.Net)
+local Models = require(script.Parent.Models)
 
 local C = Build.Colors
 local Tools = {}
@@ -32,80 +33,53 @@ local function weld(a: BasePart, b: BasePart)
 	w.Parent = a
 end
 
-local function makeTool(name: string, tip: string, build: (handle: BasePart, tool: Tool) -> ()): Tool
+-- Build a Tool from one of the Models builders. The part named "Handle" is
+-- where the hand grips; everything else is welded to it. The grip is set up
+-- so the model's +Z points up out of the fist and +X points forward.
+local function makeTool(name: string, tip: string, build: (Models.Add) -> ()): Tool
 	local tool = Instance.new("Tool")
 	tool.Name = name
 	tool.ToolTip = tip
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.4, 2, 0.4)
-	handle.TopSurface = Enum.SurfaceType.Studs
-	handle.BottomSurface = Enum.SurfaceType.Inlet
-	handle.Parent = tool
-	build(handle, tool)
-	for _, d in tool:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.CanCollide = false
-			d.Massless = true
+	local add, parts = Models.maker(tool, CFrame.identity)
+	build(add)
+	local handle: BasePart? = nil
+	for _, p in parts do
+		if p.Name == "Handle" then
+			handle = p
 		end
 	end
+	assert(handle, name .. " model has no Handle")
+	for _, p in parts do
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.Massless = true
+		if p ~= handle then
+			weld(handle :: BasePart, p)
+		end
+	end
+	tool.GripPos = Vector3.zero
+	tool.GripForward = Vector3.new(-1, 0, 0)
+	tool.GripRight = Vector3.new(0, 1, 0)
+	tool.GripUp = Vector3.new(0, 0, 1)
 	tool.Parent = ServerStorage
 	return tool
 end
 
-local function axe(name: string, shaft: Color3, head: Color3, tip: string)
-	templates[name] = makeTool(name, tip, function(h, tool)
-		h.Color = shaft
-		h.Size = Vector3.new(0.4, 3, 0.4)
-		local p1 = Build.part(tool, Vector3.new(0.3, 0.4, 2), h.CFrame * CFrame.new(0, 1.4, -0.5), head, { name = "Head", reflectance = 0.2 })
-		weld(h, p1)
-		local p2 = Build.part(tool, Vector3.new(0.3, 0.6, 0.3), h.CFrame * CFrame.new(0, 1.2, -1.4), head, { name = "Pick", reflectance = 0.2 })
-		weld(h, p2)
-		tool.GripPos = Vector3.new(0, -0.6, 0)
-	end)
-end
-
 local function buildTemplates()
-	axe("Ice Pick", C.WoodDark, C.Metal, "Walk into any rock face to climb. Let go of W to hang.")
-	axe("Golden Ice Pick", C.Gold, C.Gold, "LEGEND GEAR: climbs twice as fast")
-
-	templates["Ladder"] = makeTool("Ladder", "Face a wall and click to plant it. Click it again to pick it up.", function(h, tool)
-		h.Color = C.Metal
-		h.Size = Vector3.new(0.3, 4, 0.3)
-		local rail = Build.part(tool, Vector3.new(0.3, 4, 0.3), h.CFrame * CFrame.new(1.2, 0, 0), C.Metal, { name = "Rail" })
-		weld(h, rail)
-		for i = -1, 1 do
-			local rung = Build.part(tool, Vector3.new(1.2, 0.2, 0.2), h.CFrame * CFrame.new(0.6, i * 1.2, 0), C.Metal, { name = "Rung" })
-			weld(h, rung)
-		end
-		tool.GripPos = Vector3.new(-0.6, 0, 0)
+	templates["Ice Pick"] = makeTool("Ice Pick", "Walk into any rock face to climb. Let go of W to hang.", function(add)
+		Models.icePick(add)
 	end)
-
-	templates["Checkpoint Flag"] = makeTool("Checkpoint Flag", "GAME PASS: click to plant your personal checkpoint. Click near it to pick it up.", function(h, tool)
-		h.Color = C.Metal
-		h.Size = Vector3.new(0.3, 4, 0.3)
-		local flag = Build.part(tool, Vector3.new(0.15, 1.2, 1.8), h.CFrame * CFrame.new(0, 1.3, 0.9), C.Gold, { name = "Flag", neon = true })
-		weld(h, flag)
+	templates["Golden Ice Pick"] = makeTool("Golden Ice Pick", "LEGEND GEAR: climbs twice as fast", function(add)
+		Models.icePick(add, true)
 	end)
-
-	templates["Tent"] = makeTool("Tent", "Click to set up camp (works on ice walls and ladders too!)", function(h, tool)
-		h.Color = C.Orange
-		h.Size = Vector3.new(1.2, 2.4, 1.2)
-		local strap = Build.part(tool, Vector3.new(1.3, 0.3, 1.3), h.CFrame * CFrame.new(0, 0.6, 0), C.Black, { name = "Strap" })
-		weld(h, strap)
-		local strap2 = Build.part(tool, Vector3.new(1.3, 0.3, 1.3), h.CFrame * CFrame.new(0, -0.6, 0), C.Black, { name = "Strap" })
-		weld(h, strap2)
-	end)
-
-	templates["Thermos"] = makeTool("Thermos", "Click to drink hot cocoa (refills at camps and when you sleep)", function(h, tool)
-		h.Color = C.Red
-		h.Size = Vector3.new(0.7, 1.8, 0.7)
-		local cap = Build.part(tool, Vector3.new(0.75, 0.4, 0.75), h.CFrame * CFrame.new(0, 1.1, 0), C.Metal, { name = "Cap" })
-		weld(h, cap)
-	end)
+	templates["Ladder"] = makeTool("Ladder", "Face a wall and click to plant it. Click it again to pick it up.", Models.ladderFolded)
+	templates["Checkpoint Flag"] = makeTool("Checkpoint Flag", "GAME PASS: click to plant your personal checkpoint. Click near it to pick it up.", Models.flag)
+	templates["Tent"] = makeTool("Tent", "Click to set up camp (works hanging on a cliff or ladder too!)", Models.tentPack)
+	templates["Thermos"] = makeTool("Thermos", "Click to drink hot cocoa (refills at camps and when you sleep)", Models.thermos)
 end
 
 local function hasTool(player: Player, name: string): boolean
@@ -226,10 +200,12 @@ local function useLadder(player: Player)
 	t.Size = Vector3.new(2, len, 2)
 	t.CFrame = CFrame.lookAt(base + Vector3.new(0, len / 2, 0), base + Vector3.new(0, len / 2, 0) - normal)
 	t.Color = C.Orange
+	t.Transparency = 1 -- the climbable truss is invisible; the model below is what you see
 	t:SetAttribute("Normal", normal)
 	t:SetAttribute("Owner", player.UserId)
 	CollectionService:AddTag(t, "ClimbWall")
 	t.Parent = ladderFolder or workspace
+	Models.plantedLadder(t, normal)
 	ladders[player] = t
 end
 

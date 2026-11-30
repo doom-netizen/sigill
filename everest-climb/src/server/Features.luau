@@ -12,6 +12,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Mountains = require(Shared:WaitForChild("Mountains"))
 local Build = require(script.Parent.Build)
 local Terrain = require(script.Parent.Terrain)
+local Models = require(script.Parent.Models)
 local Progress = require(script.Parent.Progress)
 local Tools = require(script.Parent.Tools)
 local Vitals = require(script.Parent.Vitals)
@@ -182,12 +183,15 @@ local function buildBaseCamp(world: Instance, m: Spec)
 	Features.yakStation(f, m, c + Vector3.new(14, 0, -30), Vector3.new(-1, 0, 0))
 
 	-- a gear rack in case you somehow lost your kit
-	local rack = Build.onGround(f, Vector3.new(4, 3, 4), c + Vector3.new(-18, 0, -16), C.Wood, { name = "GearRack" })
-	Build.part(f, Vector3.new(0.4, 3, 0.4), CFrame.new(rack.Position + Vector3.new(-0.8, 3, 0)), C.WoodDark)
-	Build.part(f, Vector3.new(0.3, 0.4, 2), CFrame.new(rack.Position + Vector3.new(-0.8, 4.4, -0.5)), C.Metal)
-	for y = -1, 1 do
-		Build.part(f, Vector3.new(1.4, 0.2, 0.2), CFrame.new(rack.Position + Vector3.new(0.9, 3 + y, 0)), C.Metal)
+	local rack = Build.onGround(f, Vector3.new(4, 3, 8), c + Vector3.new(-18, 0, -16), C.Wood, { name = "GearRack" })
+	local top = rack.Position + Vector3.new(0, 1.5, 0)
+	Build.part(f, Vector3.new(0.4, 0.4, 8.4), CFrame.new(top + Vector3.new(-1.6, 5.2, 0)), C.WoodDark, { name = "RackBar" })
+	for _, z in { -3.9, 3.9 } do
+		Build.part(f, Vector3.new(0.4, 5.4, 0.4), CFrame.new(top + Vector3.new(-1.6, 2.5, z)), C.WoodDark, { name = "RackPost" })
 	end
+	Models.display("Ice Pick", f, CFrame.new(top + Vector3.new(0, 1.9, -2.6)))
+	Models.display("Ladder", f, CFrame.new(top + Vector3.new(0, 2.4, -0.2)))
+	Models.display("Tent", f, CFrame.new(top + Vector3.new(0, 1.45, 2.6)))
 	local pp = Build.prompt(rack, "Restock Gear", "Gear Rack", 10)
 	pp.Triggered:Connect(function(player)
 		Progress.restockGear(player)
