@@ -10,8 +10,13 @@ Config.WORLD_MAX = Vector3.new(1750, 0, 950)
 Config.VALLEY_ALT = 4800 -- altitude shown when you're between mountains
 
 Config.WALK_SPEED = 18
-Config.TOOL_RANGE = 16 -- how close you must be to a marker/post to use a tool on it
-Config.DEPLOY_SECONDS = 150 -- ladders and ropes stay up this long
+Config.LADDER_LENGTH = 14 -- studs (Extendable Ladder upgrade adds more)
+Config.CLIMB_SPEED = 8 -- ice pick climbing speed (studs/s)
+
+-- GAME PASS: Personal Checkpoint. Create a game pass in the Creator Dashboard
+-- and paste its id here. While it's 0, everyone gets the flag in Studio
+-- (so you can test it) and nobody gets it in a live game.
+Config.CHECKPOINT_PASS_ID = 0
 
 -- Day/night. A full day takes this many real minutes (0 = always 9:18 am).
 Config.DAY_MINUTES = 24
@@ -90,7 +95,8 @@ Config.REWARD_FINAL = 1000
 Config.UPGRADES = {
 	{ id = "Jacket", name = "Insulated Jacket", desc = "Lose warmth slower.", costs = { 100, 250, 500 }, values = { 0.2, 0.35, 0.5 }, unit = "less cold" },
 	{ id = "Oxygen", name = "Oxygen Tank", desc = "Get exhausted slower up high.", costs = { 150, 350, 700 }, values = { 0.25, 0.45, 0.65 }, unit = "less tiring" },
-	{ id = "Gloves", name = "Climbing Gloves", desc = "Climb ice and cross ropes faster.", costs = { 80, 200, 400 }, values = { 0.25, 0.5, 0.75 }, unit = "faster" },
+	{ id = "Gloves", name = "Climbing Gloves", desc = "Climb faster with the ice pick.", costs = { 80, 200, 400 }, values = { 0.25, 0.5, 0.75 }, unit = "faster" },
+	{ id = "LadderExt", name = "Extendable Ladder", desc = "A longer ladder reaches taller cliffs.", costs = { 150, 400 }, values = { 6, 12 }, unit = "studs" },
 	{ id = "Boots", name = "Snow Boots", desc = "Walk faster.", costs = { 100, 250, 500 }, values = { 1, 2, 3 }, unit = "speed" },
 	{ id = "Crampons", name = "Crampons", desc = "Gusts and icefall shove you less.", costs = { 120, 400 }, values = { 0.4, 0.75 }, unit = "less shove" },
 	{ id = "Helmet", name = "Climbing Helmet", desc = "Falling ice bonks off your head. Mostly.", costs = { 300 }, values = { 0.85 }, unit = "less bonk" },
@@ -218,7 +224,7 @@ Config.COLD_QUIPS = {
 }
 
 Config.TIRED_QUIPS = {
-	"You're exhausted. Equip your TENT and set up camp. Even on a wall!",
+	"You're exhausted. Equip your TENT and set up camp. Even on a cliff face!",
 	"Your legs have stopped taking your calls. Time to camp.",
 	"So... tired... Pitch your tent and sleep it off.",
 }
@@ -238,10 +244,10 @@ Config.DAVE_LINES = {
 	"The Yeti? Doesn't exist. (He still owes me 20 bucks.)",
 	"Jumping? Up here? In THIS economy?",
 	"Cold or tired? Pitch your tent and sleep. You can even hang it off an ice wall. Real climbers do that.",
-	"Some say if you go PAST the ladders instead of up them, you find weird stuff.",
+	"Weird stuff hides on the far side of the mountains. Nobody climbs that way. That's the point.",
 	"There's something frozen in the wall up at Lhotse Face. Don't stare at it too long.",
 	"The lake at base camp? I don't swim there. Nobody swims there. Don't ask.",
-	"Orange flags = ladder spots. Rope posts = rope spots. Blue ice = axe spot. Easy!",
+	"Ice pick for any rock. Ladder for the big walls. Plant the ladder, climb it, plant it again higher. Easy! (It is not easy.)",
 	"Bring each Summit Stone to the old monastery. Fuji, Everest, K2. Then we'll talk.",
 	"If you hear three knocks on your tent tonight... don't answer. Just don't.",
 	"See someone in a red coat up ahead on the trail? Don't try to catch up.",

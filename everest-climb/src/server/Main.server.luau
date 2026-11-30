@@ -1,7 +1,7 @@
 -- PEAKS: NO JUMPING ALLOWED
--- Server entry point. Builds three mountains (Fuji, Everest, K2) and the valley
--- out of studded parts at startup, then runs weather, vitals, hazards,
--- legends, camping and progress.
+-- Server entry point. Builds three rough, climb-only mountains (Fuji, Everest,
+-- K2) and the valley out of studded parts at startup, then runs weather,
+-- vitals, hazards, legends, camping, progress and the checkpoint game pass.
 
 local StarterPlayer = game:GetService("StarterPlayer")
 local Players = game:GetService("Players")
@@ -23,6 +23,8 @@ local Weather = require(modules.Weather)
 local Progress = require(modules.Progress)
 local Tools = require(modules.Tools)
 local Mountain = require(modules.Mountain)
+local Terrain = require(modules.Terrain)
+local PersonalCheckpoint = require(modules.PersonalCheckpoint)
 local Features = require(modules.Features)
 local Hub = require(modules.Hub)
 local EasterEggs = require(modules.EasterEggs)
@@ -33,15 +35,17 @@ local Legends = require(modules.Legends)
 
 LightingSetup.apply()
 Weather.start()
-Progress.init()
-Tools.init()
-Tools.setHandler("Tent", Camping.place)
-Tools.setHandler("Thermos", Vitals.drinkThermos)
 
-local world = workspace:FindFirstChild("Everest") or Instance.new("Folder")
-world.Name = "Everest"
+local world = workspace:FindFirstChild("Peaks") or Instance.new("Folder")
+world.Name = "Peaks"
 world:ClearAllChildren()
 world.Parent = workspace
+
+Progress.init()
+Tools.init(world)
+Tools.setHandler("Tent", Camping.place)
+Tools.setHandler("Thermos", Vitals.drinkThermos)
+PersonalCheckpoint.init(world)
 
 local baseplate = workspace:FindFirstChild("Baseplate")
 if baseplate then
@@ -56,7 +60,7 @@ end
 local t0 = os.clock()
 Mountain.buildValley(world)
 for _, m in Mountains.list do
-	local folder = Mountain.build(world, m)
+	local folder = Terrain.build(world, m)
 	Features.build(folder, m)
 	task.wait() -- let the server breathe between mountains
 end

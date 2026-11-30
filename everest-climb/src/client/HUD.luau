@@ -458,8 +458,8 @@ local function showHelp()
 	showPopup(
 		"PEAKS: NO JUMPING ALLOWED",
 		"THE GOAL: summit FUJI, EVEREST and K2, grab each SUMMIT STONE, and offer all three at the Old Monastery here at Everest Base Camp. Something is waiting.\n\n"
-			.. "No jumping! Use tools: LADDER at orange flags, ROPE at rope posts, ICE AXE on blue ice, TENT to camp anywhere (even on a wall) and sleep.\n"
-			.. "Ride the YAK EXPRESS between mountains. Buy upgrades at GARY'S GEAR. [J] Legends Journal  [H] this help.",
+			.. "No jumping, no trail. ICE PICK: walk into any rock face to climb (let go of W to hang). LADDER: face a wall and click to plant it, click it to pick it up, click while on it to move it higher. TENT: camp anywhere, even on a cliff. Only 3 camps per mountain are checkpoints.\n"
+			.. "YAK EXPRESS between mountains. GARY'S GEAR for upgrades. [J] Legends Journal  [H] help.",
 		Color3.fromRGB(150, 210, 255)
 	)
 end
@@ -484,8 +484,9 @@ local function update()
 		local y = root.Position.Y
 		local alt = if Effects.onMountain then m.altitude(y) else Config.VALLEY_ALT
 		altLabel.Text = string.format("ALT %d,%03d m", alt // 1000, alt % 1000)
-		local k = if Effects.onMountain then m.terraceAt(y) else -2
-		zoneLabel.Text = if k >= -1 then m.zones[k] or m.name elseif (root.Position - m.baseCamp).Magnitude < 120 then m.zones[-1] else "The Valley (near " .. m.name .. ")"
+		zoneLabel.Text = if Effects.onMountain then m.zoneAt(y)
+			elseif (root.Position - m.baseCamp).Magnitude < 120 then m.baseName
+			else "The Valley (near " .. m.name .. ")"
 		if alt < 5600 then
 			lastQuipAlt = 0
 		end
@@ -518,6 +519,7 @@ local function update()
 		elseif player:GetAttribute("Cozy") then "~ cozy by the fire ~"
 		elseif warmth < 30 then "FIND A FIRE!"
 		elseif energy < 20 then "EXHAUSTED - PITCH YOUR TENT"
+		elseif player:GetAttribute("FlagPlanted") then "flag planted: you respawn there"
 		elseif Movement.climbing then "climbing..."
 		else ""
 

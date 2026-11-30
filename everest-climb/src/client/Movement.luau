@@ -1,4 +1,4 @@
--- Movement: no jumping, ice-axe climbing, rope crossing, wind that slows you
+-- Movement: no jumping, ice-pick climbing on any rock face, wind that slows you
 -- down, Tempest gusts, icefall knockback - all tuned by energy and upgrades.
 
 local CollectionService = game:GetService("CollectionService")
@@ -19,7 +19,6 @@ Movement.climbing = false
 Movement.traversing = false
 Movement.onExhaustedClimb = nil :: (() -> ())?
 
-local CLIMB_SPEED = 11
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 
@@ -44,9 +43,14 @@ local function energyFactor(): number
 	return 1
 end
 
-local function iceAt(origin: Vector3, dir: Vector3): RaycastResult?
+-- the ice pick bites into any rock face of a mountain (or ice wall)
+local function rockAt(origin: Vector3, dir: Vector3): RaycastResult?
 	local hit = workspace:Raycast(origin, dir, rayParams)
-	if hit and CollectionService:HasTag(hit.Instance, "IceWall") then
+	if not hit or math.abs(hit.Normal.Y) > 0.6 then
+		return nil
+	end
+	local parent = hit.Instance.Parent
+	if (parent and parent:GetAttribute("Climbable")) or CollectionService:HasTag(hit.Instance, "IceWall") then
 		return hit
 	end
 	return nil
@@ -95,9 +99,9 @@ local function setupCharacter(char: Model)
 		end
 		hum.WalkSpeed = speed
 
-		-- ice axe climbing
-		local golden = char:FindFirstChild("Golden Ice Axe")
-		local axe = golden or char:FindFirstChild("Ice Axe")
+		-- ice pick climbing
+		local golden = char:FindFirstChild("Golden Ice Pick")
+		local axe = golden or char:FindFirstChild("Ice Pick")
 		Movement.climbing = false
 		if not axe then
 			return
@@ -109,8 +113,8 @@ local function setupCharacter(char: Model)
 		end
 		flat = flat.Unit
 		local reach = flat * 3.2
-		local mid = iceAt(root.Position, reach)
-		local feet = iceAt(root.Position - Vector3.new(0, 2.6, 0), reach)
+		local mid = rockAt(root.Position, reach)
+		local feet = rockAt(root.Position - Vector3.new(0, 2.6, 0), reach)
 		local pushing = move.Magnitude > 0.1 and move:Dot(flat) > 0.3
 		local energy = (player:GetAttribute("Energy") :: number?) or 100
 		if mid then
@@ -124,7 +128,7 @@ local function setupCharacter(char: Model)
 					Movement.onExhaustedClimb()
 				end
 			elseif pushing then
-				local climb = CLIMB_SPEED * (1 + upgrade("Gloves")) * (if golden then 2 else 1) * energyFactor()
+				local climb = Config.CLIMB_SPEED * (1 + upgrade("Gloves")) * (if golden then 2 else 1) * energyFactor()
 				root.AssemblyLinearVelocity = Vector3.new(0, climb, 0) + into * 2
 			else
 				-- let go of W to hang on the axe

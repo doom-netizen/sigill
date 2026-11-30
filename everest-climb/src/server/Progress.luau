@@ -3,7 +3,7 @@
 --
 -- THE GOAL: summit Fuji, Everest and K2, take each mountain's Summit Stone,
 -- and offer all three at the Old Monastery at Everest Base Camp. That makes
--- you a Legend of the Peaks: 1,000 Yak Bucks, the Golden Ice Axe (climbs
+-- you a Legend of the Peaks: 1,000 Yak Bucks, the Golden Ice Pick (climbs
 -- twice as fast) and the Door in the Ice opens...
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -36,6 +36,10 @@ type Data = {
 }
 
 local data: { [Player]: Data } = {}
+
+-- hooks set by PersonalCheckpoint (the game pass flag)
+Progress.respawnOverride = nil :: ((Player) -> CFrame?)?
+Progress.extraGear = nil :: ((Player) -> ())?
 local checkpoints: { [string]: { [number]: CFrame } } = {}
 local summits: { [string]: { center: Vector3, arrive: CFrame } } = {}
 
@@ -192,13 +196,23 @@ local function grantGear(player: Player)
 	if not d then
 		return
 	end
+	Tools.give(player, "Ice Pick", true)
+	Tools.give(player, "Ladder", true)
 	Tools.give(player, "Tent", true)
+	if Progress.extraGear then
+		Progress.extraGear(player)
+	end
 	if (d.upgrades.Thermos or 0) > 0 then
 		Tools.give(player, "Thermos", true)
 	end
 	if d.legendComplete then
-		Tools.give(player, "Golden Ice Axe", true)
+		Tools.give(player, "Golden Ice Pick", true)
 	end
+end
+
+function Progress.restockGear(player: Player)
+	grantGear(player)
+	Net.notify(player, "toast", "Gear restocked", "Ice pick, ladder and tent. Everything you need. Except courage.")
 end
 
 local function load(player: Player)
@@ -386,10 +400,22 @@ function Progress.setCheckpoint(player: Player, mid: string, index: number)
 	publish(player)
 	if index > 0 then
 		local m = Mountains.byId[mid]
-		local zone = m.zones[index - 1] or "?"
+		local zone = Mountains.CHECKPOINT_NAMES[index] or "?"
 		local alt = if cf then m.altitude(cf.Position.Y) else 0
-		Net.notify(player, "checkpoint", "CHECKPOINT: " .. zone, string.format("%d m. If you freeze or fall, you'll come back here.", alt))
+		Net.notify(player, "checkpoint", "CHECKPOINT: " .. string.upper(zone) .. " (" .. index .. "/3)", string.format("%s, %d m. If you freeze or fall, you'll come back here.", m.name, alt))
 		Progress.addCoins(player, Config.REWARD_CHECKPOINT)
+	end
+end
+
+function Progress.teleportTo(player: Player, cf: CFrame)
+	local char = player.Character
+	if not char then
+		return
+	end
+	char:PivotTo(cf + Vector3.new(0, 3.5, 0))
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
 	end
 end
 
@@ -399,7 +425,7 @@ function Progress.teleportToCheckpoint(player: Player)
 	if not d or not char then
 		return
 	end
-	local cf = d.respawn or Progress.baseCf("Everest")
+	local cf = (Progress.respawnOverride and Progress.respawnOverride(player)) or d.respawn or Progress.baseCf("Everest")
 	char:PivotTo(cf + Vector3.new(0, 3.5, 0))
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
@@ -559,9 +585,9 @@ function Progress.offerStones(player: Player)
 	d.legendComplete = true
 	d.coins += Config.REWARD_FINAL
 	publish(player)
-	Tools.give(player, "Golden Ice Axe", true)
+	Tools.give(player, "Golden Ice Pick", true)
 	Net.notify(player, "secret", "LEGEND OF THE PEAKS",
-		string.format("The three stones blaze. Every candle in the monastery goes out at once.\nBehind the monastery, deep in the glacier, something unlocks.\n\n+%d %s and the GOLDEN ICE AXE (climbs twice as fast).\nThe Door in the Ice is open. Go see what's been watching.", Config.REWARD_FINAL, Config.CURRENCY))
+		string.format("The three stones blaze. Every candle in the monastery goes out at once.\nBehind the monastery, deep in the glacier, something unlocks.\n\n+%d %s and the GOLDEN ICE PICK (climbs twice as fast).\nThe Door in the Ice is open. Go see what's been watching.", Config.REWARD_FINAL, Config.CURRENCY))
 	Net.notifyAll("toast", player.DisplayName .. " IS A LEGEND OF THE PEAKS", "All three Summit Stones offered. The mountains noticed.")
 	task.spawn(save, player)
 end
@@ -591,7 +617,7 @@ function Progress.sledDown(player: Player)
 	d.runs[mid :: string] = { checkpoint = 0, start = nil, summited = false }
 	d.respawn = Progress.baseCf(mid :: string)
 	publish(player)
-	Progress.teleportToCheckpoint(player)
+	Progress.teleportTo(player, d.respawn :: CFrame)
 	Net.notify(player, "toast", "WHEEEEEEEE!", "You sledded all the way down in 4 seconds. Your butt is now a popsicle. Climb again for a faster time!")
 end
 
@@ -616,8 +642,8 @@ function Progress.yakTravel(player: Player, mid: string)
 		r.checkpoint = 0
 	end
 	d.respawn = Progress.baseCf(mid)
-	Progress.teleportToCheckpoint(player)
-	Net.notify(player, "toast", "YAK EXPRESS: " .. string.upper(dest.zones[-1]), "The yak galloped the whole way. You smell like yak now. Permanently.")
+	Progress.teleportTo(player, d.respawn :: CFrame)
+	Net.notify(player, "toast", "YAK EXPRESS: " .. string.upper(dest.baseName), "The yak galloped the whole way. You smell like yak now. Permanently.")
 end
 
 ---------------------------------------------------------------------------
@@ -639,7 +665,7 @@ local function onCharacter(player: Player, char: Model)
 	Progress.applyHeadlamp(player)
 	grantGear(player)
 	local d = data[player]
-	if d and d.respawn then
+	if d and (d.respawn or (Progress.respawnOverride and Progress.respawnOverride(player))) then
 		task.delay(0.15, function()
 			if player.Character == char then
 				Progress.teleportToCheckpoint(player)
@@ -742,6 +768,17 @@ function Progress.init()
 				local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if root and root.Position.Y < -40 then
 					Progress.teleportToCheckpoint(p)
+				elseif root then
+					-- K2's rangers turn back anyone without an Everest summit
+					local m, on = Mountains.at(root.Position)
+					if on and m.gate and root.Position.Y > 25 and Progress.summitsOn(p, m.gate) == 0 then
+						local d = data[p]
+						if d then
+							d.respawn = Progress.baseCf(m.id)
+						end
+						Progress.teleportTo(p, Progress.baseCf(m.id))
+						Net.notify(p, "danger", "RANGER: NO PERMIT!", "K2 is closed to anyone who hasn't summited " .. m.gate .. ". The ranger walked you back down. He was not gentle.")
+					end
 				end
 			end
 		end

@@ -1,8 +1,8 @@
 -- Hazards: what makes violent weather dangerous.
 --   * GUSTS (Tempests anywhere, and K2 storms): a warning, then a shove in
 --     the wind's direction. Stand still to brace. Crampons help.
---   * ICEFALL (Tempests, and K2 storms): if you're near a cliff, chunks of ice
---     break off the top and come down at you. A red ring shows where. Get
+--   * ICEFALL (Tempests, and K2 storms): on the mountain, chunks of ice break
+--     loose from the slope above you and come down at you. A red ring shows where. Get
 --     hit and you go flying - maybe right off the ledge. Helmets help.
 
 local Debris = game:GetService("Debris")
@@ -65,24 +65,18 @@ local function shatter(chunk: BasePart)
 	end
 end
 
-local function icefall(player: Player, m: Mountains.Spec, k: number, root: BasePart)
-	local rel = root.Position - m.center
-	local inner = m.R[k + 1]
-	local n: Vector3
-	if math.abs(rel.X) >= math.abs(rel.Z) then
-		n = Vector3.new(math.sign(rel.X), 0, 0)
-	else
-		n = Vector3.new(0, 0, math.sign(rel.Z))
-	end
-	local radial = rel:Dot(n)
-	if radial - inner > 16 then
-		return -- out in the open, away from the cliff
-	end
-	local floorY = m.H(k)
+local downParams = RaycastParams.new()
+downParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function icefall(player: Player, m: Mountains.Spec, root: BasePart)
+	-- ice breaks loose from the slope above you and comes down
+	local toCenter = Vector3.new(m.center.X - root.Position.X, 0, m.center.Z - root.Position.Z)
+	local n = if toCenter.Magnitude > 1 then -toCenter.Unit else Vector3.new(1, 0, 0)
+	downParams.FilterDescendantsInstances = { player.Character :: Instance, folder }
+	local hit = workspace:Raycast(root.Position, Vector3.new(0, -20, 0), downParams)
+	local floorY = if hit then hit.Position.Y else root.Position.Y - 3
 	local landing = Vector3.new(root.Position.X + math.random(-2, 2), floorY, root.Position.Z + math.random(-2, 2))
-	local tangential = rel - n * radial
-	local source = m.center + n * (inner + 1) + Vector3.new(tangential.X, 0, tangential.Z)
-	source = Vector3.new(source.X, m.H(k + 1) + 3, source.Z)
+	local source = root.Position - n * 2 + Vector3.new(0, 36, 0) -- the column above you is open air
 	Net.IceWarning:FireAllClients(landing, 1.6)
 
 	task.delay(1.6, function()
@@ -146,7 +140,7 @@ function Hazards.start(world: Instance)
 				if not root or Vitals.isSleeping(p) or p:GetAttribute("Frozen") then
 					continue
 				end
-				local m, on, k = Mountains.at(root.Position)
+				local m, on = Mountains.at(root.Position)
 				local gustChance, iceChance = intensity(m)
 				if not on then
 					gustChance *= 0.3
@@ -158,10 +152,10 @@ function Hazards.start(world: Instance)
 						gust(p, m)
 					end
 				end
-				if iceChance > 0 and k >= 0 and k < m.SUMMIT and now > (nextIce[p] or 0) then
+				if iceChance > 0 and root.Position.Y < m.peak - 10 and now > (nextIce[p] or 0) then
 					nextIce[p] = now + math.random(8, 16)
 					if math.random() < iceChance then
-						icefall(p, m, k, root)
+						icefall(p, m, root)
 					end
 				end
 			end

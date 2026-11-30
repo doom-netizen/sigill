@@ -15,7 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Mountains = require(Shared:WaitForChild("Mountains"))
 local Build = require(script.Parent.Build)
-local Layout = require(script.Parent.Layout)
+local Terrain = require(script.Parent.Terrain)
 local Mountain = require(script.Parent.Mountain)
 local Progress = require(script.Parent.Progress)
 local Net = require(script.Parent.Net)
@@ -30,11 +30,12 @@ local EV = Mountains.Everest
 local FUJI = Mountains.Fuji
 local K2 = Mountains.K2
 
--- A spot in terrace k's secret zone: dt past the ascent, `fromWall` studs
--- out from the cliff. Returns position, outward normal, path direction.
-local function spot(k: number, dt: number, fromWall: number, m: Mountains.Spec?): (Vector3, Vector3, Vector3)
-	local spec = m or EV
-	return Layout.point(spec, k, Layout.B(k) + dt, Layout.inner(spec, k) + fromWall)
+-- A spot on one of the flat pads carved into a mountain for a secret.
+-- Measured from the pad's uphill (wall) edge: `fromWall` studs outward,
+-- `along` studs sideways. Returns position, outward normal, sideways dir.
+local function spot(padId: string, fromWall: number, along: number, m: Mountains.Spec?): (Vector3, Vector3, Vector3)
+	local pad = Terrain.pad(m or EV, padId)
+	return pad.wall + pad.n * fromWall + pad.tan * along, pad.n, pad.tan
 end
 
 local function secretPrompt(part: Instance, id: string, name: string, distance: number?)
@@ -58,7 +59,7 @@ end
 ---------------------------------------------------------------------------
 local function penguin()
 	local m = Build.model(world, "Secret_Penguin")
-	local p, n, tan = spot(0, 0.17, 10)
+	local p, n, tan = spot("Penguin", 16, 0)
 	local face = -tan
 	local cf = CFrame.lookAt(p, p + face)
 	local body = Build.part(m, Vector3.new(2, 3, 1.8), cf * CFrame.new(0, 1.9, 0), C.Black, { name = "Body" })
@@ -81,7 +82,7 @@ end
 ---------------------------------------------------------------------------
 local function blurryPhoto()
 	local m = Build.model(world, "Clue_Photo")
-	local p, n, tan = spot(1, 0.15, 6)
+	local p, n, tan = spot("Photo", 16, 0)
 	local face = -tan
 	-- easel
 	Build.onGround(m, Vector3.new(0.3, 5, 0.3), p + n * 1.5, C.WoodDark)
@@ -130,7 +131,7 @@ end
 ---------------------------------------------------------------------------
 local function devDoor()
 	local m = Build.model(world, "Secret_DevDoor")
-	local p, n = spot(2, 0.08, 0.2)
+	local p, n = spot("DevDoor", 0.2, -8)
 	local center = p + Vector3.new(0, 3.5, 0)
 	local door = Build.part(m, Vector3.new(4, 7, 0.4), CFrame.lookAt(center, center + n), C.Wood, { name = "Door" })
 	Build.label(door, "STAFF\nONLY", Enum.NormalId.Front, { color = C.Gold })
@@ -141,9 +142,9 @@ end
 
 local function footprints()
 	local m = Build.model(world, "Clue_Footprints")
-	local p, n, tan = spot(2, 0.17, 0)
-	local y = EV.H(2)
-	local top = EV.H(3)
+	local p, n, tan = spot("DevDoor", 0, 8)
+	local y = p.Y
+	local top = p.Y + Terrain.WALL_HEIGHT
 	-- prints walking towards the cliff...
 	for i = 0, 4 do
 		local side = if i % 2 == 0 then 0.8 else -0.8
@@ -169,7 +170,7 @@ end
 ---------------------------------------------------------------------------
 local function snowman()
 	local m = Build.model(world, "Secret_Snowman")
-	local p, n, tan = spot(3, 0.15, 12)
+	local p, n, tan = spot("Snowman", 14, 0)
 	local face = n
 	local cf = CFrame.lookAt(p, p + face)
 	-- towel + beach chair
@@ -204,7 +205,7 @@ end
 ---------------------------------------------------------------------------
 local function alien()
 	local m = Build.model(world, "Secret_Alien")
-	local p, n = spot(4, 0.1, 0)
+	local p, n = spot("Alien", 0, 0)
 	-- a block of old blue ice half sunk into the cliff
 	local iceCenter = p + n * 1.5 + Vector3.new(0, 5.5, 0)
 	local iceSize = if math.abs(n.X) > 0.5 then Vector3.new(5, 11, 9) else Vector3.new(9, 11, 5)
@@ -247,7 +248,7 @@ end
 ---------------------------------------------------------------------------
 local function pizza()
 	local m = Build.model(world, "Secret_Pizza")
-	local p, n, tan = spot(5, 0.09, 8)
+	local p, n, tan = spot("Pizza", 10, -6)
 	local _, parts = Build.figure(m, "PizzaGuy", p, -tan, { torso = C.Red, legs = C.Black, arms = C.Red })
 	local head = parts.Head
 	Build.part(m, Vector3.new(1.3, 0.4, 1.3), head.CFrame * CFrame.new(0, 0.7, 0), C.Red, { name = "Cap" })
@@ -270,8 +271,8 @@ end
 
 local function fur()
 	local m = Build.model(world, "Clue_Fur")
-	local p = spot(5, 0.17, 4)
-	local rock = Build.onGround(m, Vector3.new(4, 3, 4), p, EV.rock(5), { studSides = true, name = "Rock" })
+	local p = spot("Pizza", 8, 9)
+	local rock = Build.onGround(m, Vector3.new(4, 3, 4), p, EV.rockColor, { studSides = true, name = "Rock" })
 	local rng = Random.new(42)
 	for _ = 1, 9 do
 		local o = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(0, 0.8), rng:NextNumber(-1, 1))
@@ -285,7 +286,7 @@ end
 ---------------------------------------------------------------------------
 local function toilet()
 	local m = Build.model(world, "Secret_Toilet")
-	local p, n, tan = spot(6, 0.08, 4)
+	local p, n, tan = spot("Toilet", 6, -6)
 	local cf = CFrame.lookAt(p, p + n)
 	local gold = { reflectance = 0.4, studSides = true }
 	Build.part(m, Vector3.new(3, 1, 3), cf * CFrame.new(0, 0.5, 0), C.Gold, gold)
@@ -302,7 +303,7 @@ end
 
 local function journal()
 	local m = Build.model(world, "Clue_Journal")
-	local p, _, tan = spot(6, 0.17, 7)
+	local p, _, tan = spot("Toilet", 12, 8)
 	local crate = Build.onGround(m, Vector3.new(3, 2.4, 3), p, C.Wood, { name = "Crate" })
 	Build.part(m, Vector3.new(1.6, 0.3, 2), CFrame.new(p + Vector3.new(0, 2.55, 0)) * CFrame.Angles(0, 0.3, 0), C.Red, { name = "Journal" })
 	local lantern = Build.part(m, Vector3.new(0.6, 0.9, 0.6), CFrame.new(p + Vector3.new(0.9, 2.85, 0.9)), C.Gold, { name = "Lantern", neon = true })
@@ -316,7 +317,7 @@ end
 ---------------------------------------------------------------------------
 local function vending()
 	local m = Build.model(world, "Secret_Vending")
-	local p, n, tan = spot(7, 0.07, 2.5)
+	local p, n, tan = spot("YetiCave", 2.5, -11)
 	local cf = CFrame.lookAt(p, p + n)
 	local body = Build.part(m, Vector3.new(4, 7, 3), cf * CFrame.new(0, 3.5, 0), C.Red, { name = "VendingMachine", studSides = true })
 	local glass = Build.part(m, Vector3.new(2.6, 4.6, 0.2), cf * CFrame.new(-0.4, 4, -1.55), C.Ice, { name = "Glass", neon = true, transparency = 0.2 })
@@ -330,9 +331,9 @@ end
 local function yetiCave()
 	local m = Build.model(world, "Secret_YetiCave")
 	local k = 7
-	local p, n, tan = spot(k, 0.16, 0)
-	local y = EV.H(k)
-	local col = EV.rock(k)
+	local p, n, tan = spot("YetiCave", 0, 4)
+	local y = p.Y
+	local col = EV.rockColor
 	local D, W, H = 10, 14, 10 -- depth (out from wall), width, height
 	local function at(out: number, side: number, up: number): Vector3
 		return Vector3.new(p.X, y, p.Z) + n * out + tan * side + Vector3.new(0, up, 0)
@@ -422,8 +423,8 @@ end
 ---------------------------------------------------------------------------
 local function wifi()
 	local m = Build.model(world, "Secret_WiFi")
-	local p, n, tan = spot(8, 0.15, 3)
-	local rock = Build.onGround(m, Vector3.new(3, 2, 3), p, EV.rock(8), { studSides = true, name = "Rock" })
+	local p, n, tan = spot("WiFi", 10, 0)
+	local rock = Build.onGround(m, Vector3.new(3, 2, 3), p, EV.rockColor, { studSides = true, name = "Rock" })
 	local cf = CFrame.lookAt(p + Vector3.new(0, 2.4, 0), p + Vector3.new(0, 2.4, 0) - tan)
 	local router = Build.part(m, Vector3.new(2, 0.8, 1.4), cf, C.Black, { name = "Router" })
 	for _, x in { -0.7, 0.7 } do
@@ -533,7 +534,7 @@ end
 ---------------------------------------------------------------------------
 function jizo()
 	local m = Build.model(world, "Secret_Jizo")
-	local p, n = spot(1, 0.15, 6, FUJI)
+	local p, n = spot("Jizo", 14, 0, FUJI)
 	local stone = Color3.fromRGB(140, 138, 132)
 	local cf = CFrame.lookAt(p, p - n) -- starts facing the cliff
 	Build.part(m, Vector3.new(2.4, 0.8, 2.4), cf * CFrame.new(0, 0.4, 0), C.RockDark, { name = "Base" })
@@ -557,9 +558,8 @@ end
 function lanterns()
 	local m = Build.model(world, "Secret_Lanterns")
 	for i = 0, 8 do
-		local dt = 0.05 + i * 0.016
-		local fromWall = 18 - i * 2
-		local p = spot(3, dt, math.max(1.5, fromWall), FUJI)
+		local along = if i < 8 then math.sin(i * 1.3) * 5 else 0
+		local p = spot("Lanterns", math.max(2, 29 - i * 3.3), along, FUJI)
 		Build.onGround(m, Vector3.new(0.3, 2.4, 0.3), p, C.WoodDark, { name = "LanternPost" })
 		local lamp = Build.part(m, Vector3.new(0.9, 1.2, 0.9), CFrame.new(p + Vector3.new(0, 3, 0)), if i % 2 == 0 then C.White else C.Red, {
 			name = "PaperLantern",
@@ -569,7 +569,7 @@ function lanterns()
 		})
 		Build.light(lamp, Color3.fromRGB(255, 190, 120), 10, 0.9)
 	end
-	local end_, n = spot(3, 0.05 + 8 * 0.016, 0, FUJI)
+	local end_, n = spot("Lanterns", 0, 0, FUJI)
 	local crack = Build.part(m, Vector3.new(0.4, 7, 1.4), CFrame.lookAt(end_ + Vector3.new(0, 3.5, 0), end_ + Vector3.new(0, 3.5, 0) + n), C.Black, { name = "Crack" })
 	if math.abs(n.Z) > 0.5 then
 		crack.Size = Vector3.new(1.4, 7, 0.4)
@@ -584,10 +584,10 @@ end
 ---------------------------------------------------------------------------
 -- an old photograph left under a rock: documents a legend
 ---------------------------------------------------------------------------
-function oldPolaroid(mt: Mountains.Spec, k: number, legendId: string, source: string)
+function oldPolaroid(mt: Mountains.Spec, padId: string, legendId: string, source: string)
 	local m = Build.model(world, "Polaroid_" .. legendId)
-	local p = spot(k, 0.17, 5, mt)
-	Build.onGround(m, Vector3.new(3, 1.6, 3), p, mt.rock(k), { name = "Rock", studSides = true })
+	local p = spot(padId, 16, 0, mt)
+	Build.onGround(m, Vector3.new(3, 1.6, 3), p, mt.rockColor, { name = "Rock", studSides = true })
 	local photo = Build.part(m, Vector3.new(1.2, 0.08, 1.4), CFrame.new(p + Vector3.new(0, 1.66, 0)) * CFrame.Angles(0, 0.4, 0), C.White, { name = "Polaroid" })
 	Build.part(m, Vector3.new(1, 0.09, 1), CFrame.new(p + Vector3.new(0, 1.67, 0.08)) * CFrame.Angles(0, 0.4, 0), Color3.fromRGB(40, 38, 36), { name = "Image", collide = false })
 	local pp = Build.prompt(photo, "Pick up", "An Old Photograph", 9)
@@ -601,7 +601,7 @@ end
 ---------------------------------------------------------------------------
 function abandonedCamp()
 	local m = Build.model(world, "Secret_AbandonedCamp")
-	local p, n, tan = spot(3, 0.13, 8, K2)
+	local p, n, tan = spot("AbandonedCamp", 12, -4, K2)
 	local cf = CFrame.lookAt(p, p + tan)
 	local tent = Build.tent(m, cf, Color3.fromRGB(200, 170, 60))
 	tent.Parent = m
@@ -615,14 +615,11 @@ function abandonedCamp()
 	Build.onGround(m, Vector3.new(3, 0.3, 1.6), p + n * 3, C.Navy, { name = "SleepingBag" })
 	local book = Build.onGround(m, Vector3.new(1, 0.2, 1.3), p - tan * 3 + n * 2, C.Red, { name = "Notebook" })
 	-- bare footprints walking to the edge... and stopping
-	local outer = Layout.outer(K2, 3)
-	local r = Layout.inner(K2, 3) + 8
 	local i = 0
-	while r < outer - 1 do
-		local fp = Layout.point(K2, 3, Layout.B(3) + 0.13 + 0.004, r)
+	for r = 18, 31, 2.2 do
+		local fp = spot("AbandonedCamp", r, 2, K2)
 		local side = if i % 2 == 0 then 0.6 else -0.6
 		Build.part(m, Vector3.new(1, 0.12, 1.8), CFrame.new(fp + tan * side + Vector3.new(0, 0.06, 0)), C.SnowShade:Lerp(C.Rock, 0.4), { name = "Footprint", collide = false })
-		r += 2.2
 		i += 1
 	end
 	secretPrompt(book, "AbandonedCamp", "Abandoned Camp")
@@ -633,7 +630,7 @@ end
 ---------------------------------------------------------------------------
 function radio()
 	local m = Build.model(world, "Secret_Radio")
-	local p, n = spot(7, 0.15, 4, K2)
+	local p, n = spot("Radio", 12, 0, K2)
 	Build.onGround(m, Vector3.new(3, 2, 2.4), p, C.Wood, { name = "Crate" })
 	local cf = CFrame.lookAt(p + Vector3.new(0, 2.9, 0), p + Vector3.new(0, 2.9, 0) + n)
 	local set = Build.part(m, Vector3.new(2.4, 1.6, 1.2), cf, Color3.fromRGB(70, 60, 50), { name = "Radio" })
@@ -654,7 +651,7 @@ end
 ---------------------------------------------------------------------------
 function wrongShadow()
 	local m = Build.model(world, "Secret_Shadow")
-	local p, n, tan = spot(11, 0.15, 9, K2)
+	local p, n, tan = spot("Shadow", 18, 0, K2)
 	local cf = CFrame.lookAt(p, p + tan)
 	local col = Color3.fromRGB(45, 50, 65)
 	local function flat(size: Vector3, z: number, x: number?)
@@ -675,7 +672,7 @@ end
 ---------------------------------------------------------------------------
 function mirrorIce()
 	local m = Build.model(world, "Secret_MirrorIce")
-	local p, n = spot(14, 0.15, 0, K2)
+	local p, n = spot("MirrorIce", 0, 0, K2)
 	local center = p + n * 0.3 + Vector3.new(0, 4, 0)
 	local size = if math.abs(n.X) > 0.5 then Vector3.new(0.6, 7, 5) else Vector3.new(5, 7, 0.6)
 	local mirror = Build.part(m, size, CFrame.new(center), Color3.fromRGB(200, 225, 240), { name = "MirrorIce", reflectance = 1, smooth = true })
@@ -704,11 +701,11 @@ function EasterEggs.build(parent: Instance)
 
 	jizo()
 	lanterns()
-	oldPolaroid(FUJI, 4, "Stag", "a faded photo under a rock on Fuji")
+	oldPolaroid(FUJI, "StagPhoto", "Stag", "a faded photo under a rock on Fuji")
 	abandonedCamp()
 	radio()
 	wrongShadow()
-	oldPolaroid(K2, 9, "PaleClimber", "a photo dated 1924, frozen to a rock")
+	oldPolaroid(K2, "PaleClimberPhoto", "PaleClimber", "a photo dated 1924, frozen to a rock")
 	mirrorIce()
 end
 

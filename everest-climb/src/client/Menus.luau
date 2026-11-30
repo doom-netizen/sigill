@@ -1,6 +1,7 @@
 -- Menus: Gary's Gear Shop, the Legends Journal (with every grainy photo
 -- you've collected or heard about), and the big photo viewer.
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -75,6 +76,8 @@ local shop: Frame
 local shopList: ScrollingFrame
 local shopCoins: TextLabel
 
+local passRow: () -> ()
+
 local function refreshShop()
 	for _, c in shopList:GetChildren() do
 		if c:IsA("Frame") then
@@ -82,6 +85,7 @@ local function refreshShop()
 		end
 	end
 	shopCoins.Text = string.format("%d %s", (player:GetAttribute("Coins") :: number?) or 0, Config.CURRENCY)
+	passRow()
 	for i, u in Config.UPGRADES do
 		local lvl = (player:GetAttribute("Up_" .. u.id) :: number?) or 0
 		local maxed = lvl >= #u.costs
@@ -94,6 +98,7 @@ local function refreshShop()
 		UI.text({ Position = UDim2.fromOffset(10, 6), Size = UDim2.new(0.62, -10, 0, 22), Text = string.format("%s  [%d/%d]", u.name, lvl, #u.costs), TextColor3 = Color3.fromRGB(255, 220, 90), Parent = row })
 		local nextVal = if maxed then u.values[lvl] else u.values[lvl + 1]
 		local effect = if u.unit == "" then "" elseif u.id == "Boots" then string.format("  (+%d speed)", nextVal)
+			elseif u.id == "LadderExt" then string.format("  (+%d studs)", nextVal)
 			elseif u.id == "Thermos" then string.format("  (%d cups)", nextVal)
 			else string.format("  (%d%% %s)", math.floor(nextVal * 100 + 0.5), u.unit)
 		UI.text({ Position = UDim2.fromOffset(10, 32), Size = UDim2.new(0.62, -10, 0, 22), Text = u.desc .. effect, Font = UI.BODY, TextWrapped = true, Parent = row })
@@ -111,6 +116,37 @@ local function refreshShop()
 			end
 		end)
 	end
+end
+
+passRow = function()
+	local owns = player:GetAttribute("HasCheckpointPass") == true
+	local row = UI.new("Frame", {
+		Size = UDim2.new(1, -8, 0, 70),
+		BackgroundColor3 = Color3.fromRGB(60, 45, 20),
+		LayoutOrder = 0,
+		Parent = shopList,
+	}, { UI.corner(6), UI.stroke(Color3.fromRGB(255, 200, 60), 2) })
+	UI.text({ Position = UDim2.fromOffset(10, 6), Size = UDim2.new(0.62, -10, 0, 22), Text = "GAME PASS: Personal Checkpoint", TextColor3 = Color3.fromRGB(255, 220, 90), Parent = row })
+	UI.text({ Position = UDim2.fromOffset(10, 32), Size = UDim2.new(0.62, -10, 0, 32), Text = "One flag you can plant ANYWHERE and respawn at. Pick it up and move it whenever you like.", Font = UI.BODY, TextWrapped = true, Parent = row })
+	local buy = UI.button({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.new(0.34, 0, 0, 40),
+		BackgroundColor3 = if owns then Color3.fromRGB(70, 70, 80) else Color3.fromRGB(0, 140, 220),
+		Text = if owns then "OWNED" else "GET PASS",
+		Parent = row,
+	})
+	buy.Activated:Connect(function()
+		if owns then
+			return
+		end
+		local id = (workspace:GetAttribute("CheckpointPassId") :: number?) or 0
+		if id == 0 then
+			buy.Text = "NOT SET UP YET"
+			return
+		end
+		MarketplaceService:PromptGamePassPurchase(player, id)
+	end)
 end
 
 function Menus.openShop()
@@ -286,6 +322,11 @@ function Menus.init(screen: ScreenGui)
 			end
 		end)
 	end
+	player:GetAttributeChangedSignal("HasCheckpointPass"):Connect(function()
+		if shop.Visible then
+			refreshShop()
+		end
+	end)
 	player:GetAttributeChangedSignal("Legends"):Connect(function()
 		if Menus.journalOpen then
 			Menus.refreshJournal()

@@ -84,8 +84,8 @@ local function broadcastRumor()
 	local id = RUMOR_POOL[math.random(1, #RUMOR_POOL)]
 	local who = Config.RUMOR_SOURCES[math.random(1, #Config.RUMOR_SOURCES)]
 	local m = if id == "Stag" then Mountains.Fuji elseif id == "Worm" then Mountains.Everest else Mountains.list[math.random(1, #Mountains.list)]
-	local zoneIndex = math.random(0, m.LAST)
-	local where = if id == "Worm" then "Lake Brr" else m.zones[zoneIndex]
+	local zone = m.zones[math.random(1, #m.zones)]
+	local where = if id == "Worm" then "Lake Brr" else zone.name
 	local ending = Config.RUMOR_ENDINGS[math.random(1, #Config.RUMOR_ENDINGS)]
 	local text = string.format("...kshhh... %s near %s %s. %s ...kshhh...", who, where, RUMOR_VERBS[id], ending)
 	local seed = math.random(1, 1e6)
@@ -306,7 +306,7 @@ local function aloneNear(player: Player, pos: Vector3): boolean
 end
 
 local function eerieTick(player: Player, root: BasePart)
-	local m, on, k = Mountains.at(root.Position)
+	local m, on = Mountains.at(root.Position)
 	local w = Weather.current(m.id)
 	local night = Weather.isNight()
 	local foggy = w == "Fog" or w == "Whiteout"
@@ -325,7 +325,7 @@ local function eerieTick(player: Player, root: BasePart)
 		task.spawn(glimpse, player, root, GLIMPSES.Stag)
 	elseif (foggy or night) and roll < 0.22 then
 		task.spawn(glimpse, player, root, GLIMPSES.TallMan)
-	elseif on and k >= 0 and (snowy or foggy or night) and roll < 0.32 then
+	elseif on and (snowy or foggy or night) and roll < 0.32 then
 		task.spawn(glimpse, player, root, GLIMPSES.PaleClimber)
 	elseif foggy and roll < 0.42 then
 		task.spawn(eyes, player, root)

@@ -1,14 +1,16 @@
--- Tools: Ladder, Rope, Ice Axe, Golden Ice Axe, Tent and Thermos.
+-- Tools: Ice Pick, Ladder, Tent, Thermos (+ Golden Ice Pick, Checkpoint Flag).
 --
---  * Ladder  : equip, click near an orange LADDER MARKER -> ladder appears.
---  * Rope    : equip, click near a ROPE POST -> rope strung; press E to cross.
---  * Ice Axe : equip and walk into BLUE ICE to climb (client side).
---  * Tent    : equip and click to set up camp. On an ice wall or ladder it
---              becomes a portaledge hanging off the cliff. Sleep in it.
---  * Thermos : click to drink hot cocoa you carry with you.
---
--- Deployed ladders/ropes are shared by everyone on the server for a few minutes.
+--  * Ice Pick : equip and walk into ANY rock face to climb it (client side).
+--               Let go of W to hang. Costs energy.
+--  * Ladder   : equip, face a wall and click: your ladder is planted right
+--               there, going up from your feet. You only have ONE: click again
+--               somewhere else to move it, or click it to pick it up. Click
+--               while climbing it to leapfrog it higher.
+--  * Tent     : equip and click to set up camp. On a rock face or ladder it
+--               becomes a portaledge hanging off the cliff. Sleep in it.
+--  * Thermos  : click to drink hot cocoa you carry with you.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -22,11 +24,6 @@ local Tools = {}
 
 local templates: { [string]: Tool } = {}
 
-type Marker = { pad: BasePart, deploy: () -> Instance, model: Instance?, expires: number }
-type Rope = { a: BasePart, b: BasePart, aPos: Vector3, bPos: Vector3, model: Instance?, expires: number, prompts: { ProximityPrompt } }
-
-local ladders: { Marker } = {}
-local ropes: { Rope } = {}
 
 local function weld(a: BasePart, b: BasePart)
 	local w = Instance.new("WeldConstraint")
@@ -72,17 +69,10 @@ local function axe(name: string, shaft: Color3, head: Color3, tip: string)
 end
 
 local function buildTemplates()
-	axe("Ice Axe", C.WoodDark, C.Metal, "Equip and walk into BLUE ICE to climb")
-	axe("Golden Ice Axe", C.Gold, C.Gold, "LEGEND GEAR: climbs ice twice as fast")
+	axe("Ice Pick", C.WoodDark, C.Metal, "Walk into any rock face to climb. Let go of W to hang.")
+	axe("Golden Ice Pick", C.Gold, C.Gold, "LEGEND GEAR: climbs twice as fast")
 
-	templates["Rope"] = makeTool("Rope", "Equip and click near a ROPE POST", function(h, tool)
-		h.Color = C.Orange
-		h.Size = Vector3.new(1, 1, 1)
-		local coil = Build.part(tool, Vector3.new(0.6, 1.8, 1.8), h.CFrame, C.Orange, { name = "Coil", shape = Enum.PartType.Cylinder })
-		weld(h, coil)
-	end)
-
-	templates["Ladder"] = makeTool("Ladder", "Equip and click near an orange LADDER MARKER", function(h, tool)
+	templates["Ladder"] = makeTool("Ladder", "Face a wall and click to plant it. Click it again to pick it up.", function(h, tool)
 		h.Color = C.Metal
 		h.Size = Vector3.new(0.3, 4, 0.3)
 		local rail = Build.part(tool, Vector3.new(0.3, 4, 0.3), h.CFrame * CFrame.new(1.2, 0, 0), C.Metal, { name = "Rail" })
@@ -92,6 +82,13 @@ local function buildTemplates()
 			weld(h, rung)
 		end
 		tool.GripPos = Vector3.new(-0.6, 0, 0)
+	end)
+
+	templates["Checkpoint Flag"] = makeTool("Checkpoint Flag", "GAME PASS: click to plant your personal checkpoint. Click near it to pick it up.", function(h, tool)
+		h.Color = C.Metal
+		h.Size = Vector3.new(0.3, 4, 0.3)
+		local flag = Build.part(tool, Vector3.new(0.15, 1.2, 1.8), h.CFrame * CFrame.new(0, 1.3, 0.9), C.Gold, { name = "Flag", neon = true })
+		weld(h, flag)
 	end)
 
 	templates["Tent"] = makeTool("Tent", "Click to set up camp (works on ice walls and ladders too!)", function(h, tool)
@@ -151,114 +148,95 @@ local function rootOf(player: Player): BasePart?
 end
 
 ---------------------------------------------------------------------------
--- Ladders
+-- Ladders: one per player, planted against any wall
 ---------------------------------------------------------------------------
-function Tools.registerLadderMarker(pad: BasePart, deploy: () -> Instance)
-	table.insert(ladders, { pad = pad, deploy = deploy, model = nil, expires = 0 })
+local ladders: { [Player]: TrussPart } = {}
+local ladderFolder: Folder? = nil
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local UPGRADES: { [string]: any } = {}
+for _, u in Config.UPGRADES do
+	UPGRADES[u.id] = u
 end
+
+local function ladderLength(player: Player): number
+	local lvl = (player:GetAttribute("Up_LadderExt") :: number?) or 0
+	local extra = if lvl > 0 then UPGRADES.LadderExt.values[lvl] else 0
+	return Config.LADDER_LENGTH + extra
+end
+
+local function removeLadder(player: Player)
+	local l = ladders[player]
+	if l then
+		l:Destroy()
+		ladders[player] = nil
+	end
+end
+Tools.removeLadder = removeLadder
 
 local function useLadder(player: Player)
 	local root = rootOf(player)
-	if not root then
+	if not root or not player.Character then
 		return
 	end
-	local best: Marker? = nil
-	local bestDist = Config.TOOL_RANGE
-	for _, m in ladders do
-		local d = (m.pad.Position - root.Position).Magnitude
-		if d < bestDist then
-			best, bestDist = m, d
-		end
-	end
-	if not best then
-		Net.notify(player, "toast", "No ladder marker nearby", "Look for the orange flags and stand next to one!")
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.1 then
 		return
 	end
-	local marker = best :: Marker
-	marker.expires = os.clock() + Config.DEPLOY_SECONDS
-	if marker.model then
-		Net.notify(player, "toast", "Ladder already up!", "Somebody beat you to it. Climb with W.")
-		return
-	end
-	marker.model = marker.deploy()
-	Net.notify(player, "toast", "LADDER DEPLOYED!", "Walk into it and hold W to climb (or walk across it). It folds up in a few minutes.")
-end
+	flat = flat.Unit
+	rayParams.FilterDescendantsInstances = { player.Character :: Instance }
+	local hit = workspace:Raycast(root.Position, flat * 6, rayParams)
+		or workspace:Raycast(root.Position - Vector3.new(0, 2.4, 0), flat * 6, rayParams)
+	local mine = ladders[player]
 
----------------------------------------------------------------------------
--- Ropes
----------------------------------------------------------------------------
-local function buildRope(r: Rope): Instance
-	local m = Build.model(workspace, "DeployedRope")
-	local a = r.a.Position + Vector3.new(0, 2.2, 0)
-	local b = r.b.Position + Vector3.new(0, 2.2, 0)
-	local mid = (a + b) / 2 - Vector3.new(0, 0.8, 0)
-	for _, seg in { { a, mid }, { mid, b } } do
-		local p0, p1 = seg[1], seg[2]
-		local len = (p1 - p0).Magnitude
-		Build.part(m, Vector3.new(len, 0.35, 0.35), CFrame.lookAt((p0 + p1) / 2, p1) * CFrame.Angles(0, math.rad(90), 0), C.Orange, {
-			name = "Rope",
-			collide = false,
-			shape = Enum.PartType.Cylinder,
-			smooth = true,
-		})
-	end
-	return m
-end
-
-function Tools.registerRope(a: BasePart, b: BasePart, aPos: Vector3, bPos: Vector3)
-	local r: Rope = { a = a, b = b, aPos = aPos, bPos = bPos, model = nil, expires = 0, prompts = {} }
-	for i, post in { a, b } do
-		local pp = Build.prompt(post, "Cross Rope", "Rope Post", 9)
-		pp.Enabled = false
-		local from = if i == 1 then aPos else bPos
-		local to = if i == 1 then bPos else aPos
-		pp.Triggered:Connect(function(player)
-			if not r.model then
-				return
-			end
-			local root = rootOf(player)
-			if root and (root.Position - from).Magnitude < 14 then
-				Net.Traverse:FireClient(player, from, to)
-			end
-		end)
-		table.insert(r.prompts, pp)
-	end
-	table.insert(ropes, r)
-end
-
-local function useRope(player: Player)
-	local root = rootOf(player)
-	if not root then
+	if hit and mine and hit.Instance == mine then
+		removeLadder(player)
+		Net.notify(player, "toast", "Ladder picked up", "Face a wall and click to plant it again.")
 		return
 	end
-	local best: Rope? = nil
-	local bestDist = Config.TOOL_RANGE
-	for _, r in ropes do
-		local d = math.min((r.a.Position - root.Position).Magnitude, (r.b.Position - root.Position).Magnitude)
-		if d < bestDist then
-			best, bestDist = r, d
-		end
-	end
-	if not best then
-		Net.notify(player, "toast", "No rope post nearby", "Rope posts are the wooden posts with orange tops at the edge of a gap.")
+	if hit and hit.Instance:IsA("TrussPart") and hit.Instance ~= mine then
+		Net.notify(player, "toast", "That's someone else's ladder", "Get your own! (You have one. It's in your hand.)")
 		return
 	end
-	local rope = best :: Rope
-	rope.expires = os.clock() + Config.DEPLOY_SECONDS
-	if not rope.model then
-		rope.model = buildRope(rope)
-		for _, pp in rope.prompts do
-			pp.Enabled = true
+	if not hit or math.abs(hit.Normal.Y) > 0.5 then
+		if mine and (mine.Position - root.Position).Magnitude < 14 then
+			removeLadder(player)
+			Net.notify(player, "toast", "Ladder picked up", "Face a wall and click to plant it again.")
+		else
+			Net.notify(player, "toast", "Face a wall!", "Stand right up against a cliff and click to plant your ladder.")
 		end
+		return
 	end
-	Net.notify(player, "toast", "ROPE STRUNG!", "Press E at the post to cross hand-over-hand. Don't look down.")
+
+	local normal = Vector3.new(hit.Normal.X, 0, hit.Normal.Z)
+	normal = if normal.Magnitude > 0.1 then normal.Unit else -flat
+	local feet = root.Position.Y - 3
+	-- climbing your own ladder? plant the new one overlapping it (leapfrog)
+	if mine and (Vector3.new(mine.Position.X, 0, mine.Position.Z) - Vector3.new(root.Position.X, 0, root.Position.Z)).Magnitude < 4 then
+		feet -= 2
+	end
+	local len = ladderLength(player)
+	local base = Vector3.new(hit.Position.X, feet, hit.Position.Z) + normal * 1.05
+	removeLadder(player)
+	local t = Instance.new("TrussPart")
+	t.Name = player.Name .. "'s Ladder"
+	t.Anchored = true
+	t.Size = Vector3.new(2, len, 2)
+	t.CFrame = CFrame.lookAt(base + Vector3.new(0, len / 2, 0), base + Vector3.new(0, len / 2, 0) - normal)
+	t.Color = C.Orange
+	t:SetAttribute("Normal", normal)
+	t:SetAttribute("Owner", player.UserId)
+	CollectionService:AddTag(t, "ClimbWall")
+	t.Parent = ladderFolder or workspace
+	ladders[player] = t
 end
 
 ---------------------------------------------------------------------------
 
 local handlers: { [string]: (Player) -> () } = {
 	["Ladder"] = useLadder,
-	["Rope"] = useRope,
 }
 
 function Tools.setHandler(name: string, fn: (Player) -> ())
@@ -289,7 +267,10 @@ local function hookCharacter(player: Player, char: Model)
 	end
 end
 
-function Tools.init()
+function Tools.init(world: Instance?)
+	if world then
+		ladderFolder = Build.folder(world, "Ladders")
+	end
 	buildTemplates()
 	local function onPlayer(p: Player)
 		p.CharacterAdded:Connect(function(char)
@@ -304,27 +285,7 @@ function Tools.init()
 		onPlayer(p)
 	end
 
-	task.spawn(function()
-		while true do
-			task.wait(2)
-			local now = os.clock()
-			for _, m in ladders do
-				if m.model and now > m.expires then
-					m.model:Destroy()
-					m.model = nil
-				end
-			end
-			for _, r in ropes do
-				if r.model and now > r.expires then
-					r.model:Destroy()
-					r.model = nil
-					for _, pp in r.prompts do
-						pp.Enabled = false
-					end
-				end
-			end
-		end
-	end)
+	Players.PlayerRemoving:Connect(removeLadder)
 end
 
 return Tools

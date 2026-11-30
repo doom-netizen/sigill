@@ -1,74 +1,61 @@
--- Mountains: the three peaks. Each is a stepped pyramid of studded blocks.
--- Block k of a mountain is a square of half-size R[k]; the ring on top of
--- block k (between R[k+1] and R[k]) is terrace k, the walkable trail.
+-- Mountains: the three peaks. Each is a rough, jagged heightmap built out of
+-- studded stone columns: stacks of ledges and sheer cliffs. There is no trail.
+-- You can't walk up - you climb with the ICE PICK (any rock face) and plant
+-- your LADDER against any wall.
 --
---   Fuji    : the friendly one. Ramps, a few ladders, mild weather.
---   Everest : the classic. Base camp here is the hub (shop, monastery).
---   K2      : THE SAVAGE MOUNTAIN. Huge, narrow ledges, sparse camps,
---             violent Tempests, falling ice. Needs an Everest summit permit.
+--   Fuji    : the "easy" one. Gentle at the bottom, brutal at the top.
+--   Everest : the classic. Base camp is the hub (shop, monastery).
+--   K2      : THE SAVAGE MOUNTAIN. Taller, steeper, rougher, nastier weather.
+--
+-- Checkpoints: four per mountain - base camp, low camp (~25%), halfway camp
+-- (~50%) and high camp (~85%). That's it. (Game pass owners can plant their
+-- own personal checkpoint flag anywhere.)
 
 local Mountains = {}
+
+export type Pad = { id: string, f: number, angle: number, wall: boolean? }
+export type Zone = { f: number, name: string }
 
 export type Spec = {
 	id: string,
 	name: string,
 	center: Vector3,
-	R: { [number]: number },
-	SUMMIT: number,
-	LAST: number,
-	base: number,
-	step: number,
+	radius: number, -- base radius of the mountain in studs
+	peak: number, -- summit height in studs
+	power: number, -- profile curve: >1 concave (Fuji), ~1 straight cone
+	noise: number, -- how rough/lumpy (studs)
+	ridges: number, -- ridges and gullies (studs)
+	band: number, -- ledge/cliff band height (bigger = taller cliffs)
+	jitter: number, -- per-column random roughness (studs)
+	seed: number,
 	baseAlt: number,
 	summitAlt: number,
 	tempBase: number,
 	tempTop: number,
-	ascent: { [number]: string },
-	crevasse: { [number]: string },
-	camps: { [number]: string },
-	pickups: { [number]: string },
-	zones: { [number]: string },
+	checkpoints: { Pad },
+	pads: { Pad },
+	zones: { Zone },
+	baseName: string,
 	weather: { [string]: number },
 	reward: number,
-	narrows: boolean,
 	icefall: number,
 	gate: string?,
-	rock: (k: number) -> Color3,
-	slab: (k: number) -> Color3,
-	H: (k: number) -> number,
+	rockColor: Color3,
+	rockTop: Color3,
+	snowLine: number, -- fraction of height above which flat-ish tops are snowy
 	SUMMIT_Y: number,
 	altitude: (y: number) -> number,
 	tempAt: (y: number) -> number,
-	terraceAt: (y: number) -> number,
 	frac: (y: number) -> number,
+	zoneAt: (y: number) -> string,
 	baseCamp: Vector3,
 }
 
-local SNOW = Color3.fromRGB(242, 245, 250)
-local ROCK = Color3.fromRGB(99, 95, 98)
-local ROCK_LIGHT = Color3.fromRGB(128, 124, 126)
-local ROCK_DARK = Color3.fromRGB(70, 68, 74)
-local YELLOW = Color3.fromRGB(196, 170, 104)
-local BLACK_ROCK = Color3.fromRGB(44, 42, 48)
-local VOLCANIC = Color3.fromRGB(78, 62, 60)
-local CINDER = Color3.fromRGB(110, 86, 78)
-
 local function make(def: any): Spec
 	local spec = def
-	local n = 0
-	for k in def.R do
-		n = math.max(n, k)
-	end
-	spec.SUMMIT = n
-	spec.LAST = n - 1
-	spec.H = function(k: number): number
-		if k < 0 then
-			return 0
-		end
-		return spec.base + spec.step * k
-	end
-	spec.SUMMIT_Y = spec.H(n)
+	spec.SUMMIT_Y = def.peak
 	spec.frac = function(y: number): number
-		return math.clamp(y / spec.SUMMIT_Y, 0, 1)
+		return math.clamp(y / spec.peak, 0, 1)
 	end
 	spec.altitude = function(y: number): number
 		return math.floor(spec.baseAlt + spec.frac(y) * (spec.summitAlt - spec.baseAlt))
@@ -76,168 +63,162 @@ local function make(def: any): Spec
 	spec.tempAt = function(y: number): number
 		return spec.tempBase + (spec.tempTop - spec.tempBase) * spec.frac(y)
 	end
-	spec.terraceAt = function(y: number): number
-		local best = -1
-		for k = 0, n do
-			if y >= spec.H(k) - 3 then
-				best = k
+	spec.zoneAt = function(y: number): string
+		if y >= spec.peak - 6 then
+			return string.upper(spec.id) .. " SUMMIT"
+		end
+		local f = spec.frac(y)
+		local name = spec.baseName
+		for _, z in spec.zones do
+			if f >= z.f then
+				name = z.name
 			end
 		end
-		return best
+		return name
 	end
-	-- base camp sits on the +X side of every mountain, next to the first climb
-	spec.baseCamp = spec.center + Vector3.new(spec.R[0] + 70, 0, -60)
+	-- base camp sits on the +X side of every mountain
+	spec.baseCamp = spec.center + Vector3.new(spec.radius + 70, 0, -60)
 	return spec
 end
+
+-- Four checkpoints. Index 0 (base camp) is in the valley; these are 1..3.
+local function checkpoints(a1: number, a2: number, a3: number): { Pad }
+	return {
+		{ id = "CP1", f = 0.25, angle = a1 },
+		{ id = "CP2", f = 0.5, angle = a2 },
+		{ id = "CP3", f = 0.85, angle = a3 },
+	}
+end
+Mountains.CHECKPOINT_NAMES = { [0] = "Base Camp", [1] = "Low Camp", [2] = "Halfway Camp", [3] = "High Camp" }
 
 Mountains.Fuji = make({
 	id = "Fuji",
 	name = "Mount Fuji",
 	center = Vector3.new(-1150, 0, 650),
-	R = { [0] = 170, [1] = 140, [2] = 112, [3] = 86, [4] = 62, [5] = 40, [6] = 22 },
-	base = 24,
-	step = 26,
+	radius = 210,
+	peak = 210,
+	power = 1.7,
+	noise = 18,
+	ridges = 14,
+	band = 12,
+	jitter = 1,
+	seed = 11,
 	baseAlt = 2305,
 	summitAlt = 3776,
 	tempBase = 2,
 	tempTop = -14,
-	ascent = { [-1] = "ramp", [0] = "ramp", [1] = "truss", [2] = "ladder", [3] = "ramp", [4] = "ramp", [5] = "truss" },
-	crevasse = { [1] = "rope", [3] = "bridge" },
-	camps = { [1] = "6th Station Hut", [3] = "8th Station Hut" },
-	pickups = { [-1] = "Ladder", [1] = "Rope" },
+	checkpoints = checkpoints(0.2, 0.3, 1.6),
+	pads = {
+		{ id = "Jizo", f = 0.3, angle = 3.1 },
+		{ id = "Lanterns", f = 0.55, angle = 4.6, wall = true },
+		{ id = "StagPhoto", f = 0.6, angle = 3.0 },
+	},
+	baseName = "Fuji Trailhead",
 	zones = {
-		[-1] = "Fuji Trailhead",
-		[0] = "Lava Fields",
-		[1] = "6th Station",
-		[2] = "7th Station",
-		[3] = "8th Station",
-		[4] = "9th Station",
-		[5] = "Crater Rim",
-		[6] = "FUJI SUMMIT",
+		{ f = 0.02, name = "Lava Fields" },
+		{ f = 0.2, name = "6th Station" },
+		{ f = 0.4, name = "7th Station" },
+		{ f = 0.6, name = "8th Station" },
+		{ f = 0.8, name = "9th Station" },
+		{ f = 0.93, name = "Crater Rim" },
 	},
 	weather = { Clear = 6, Snow = 3, Fog = 3, Blizzard = 1 },
-	reward = 100,
-	narrows = false,
+	reward = 150,
 	icefall = 0,
-	rock = function(k: number): Color3
-		return if k <= 2 then VOLCANIC else VOLCANIC:Lerp(ROCK, 0.4)
-	end,
-	slab = function(k: number): Color3
-		return if k <= 1 then CINDER elseif k == 2 then CINDER:Lerp(SNOW, 0.5) else SNOW
-	end,
+	rockColor = Color3.fromRGB(78, 62, 60),
+	rockTop = Color3.fromRGB(110, 86, 78),
+	snowLine = 0.6,
 })
 
 Mountains.Everest = make({
 	id = "Everest",
 	name = "Mount Everest",
 	center = Vector3.new(0, 0, 0),
-	R = { [0] = 250, [1] = 214, [2] = 180, [3] = 148, [4] = 118, [5] = 90, [6] = 66, [7] = 46, [8] = 30, [9] = 16 },
-	base = 30,
-	step = 32,
+	radius = 270,
+	peak = 340,
+	power = 1.15,
+	noise = 40,
+	ridges = 34,
+	band = 15,
+	jitter = 2,
+	seed = 23,
 	baseAlt = 5364,
 	summitAlt = 8849,
 	tempBase = -4,
 	tempTop = -38,
-	ascent = {
-		[-1] = "ramp", [0] = "truss", [1] = "ladder", [2] = "ramp", [3] = "ice",
-		[4] = "ice", [5] = "ladder", [6] = "ramp", [7] = "ice", [8] = "truss",
+	checkpoints = checkpoints(0.25, 0.8, 1.5),
+	pads = {
+		{ id = "Penguin", f = 0.12, angle = 3.3 },
+		{ id = "Photo", f = 0.22, angle = 4.4 },
+		{ id = "DevDoor", f = 0.33, angle = 2.4, wall = true },
+		{ id = "Snowman", f = 0.4, angle = 5.3 },
+		{ id = "Alien", f = 0.47, angle = 3.6, wall = true },
+		{ id = "Pizza", f = 0.58, angle = 4.8 },
+		{ id = "Toilet", f = 0.68, angle = 2.9 },
+		{ id = "YetiCave", f = 0.76, angle = 4.1, wall = true },
+		{ id = "WiFi", f = 0.82, angle = 5.8 },
 	},
-	crevasse = { [0] = "bridge", [1] = "rope", [2] = "bridge", [4] = "rope", [5] = "bridge", [6] = "rope", [8] = "rope" },
-	camps = { [1] = "Camp 1", [3] = "Camp 2", [5] = "Camp 3", [6] = "Camp 4", [8] = "Last Snack Stop" },
-	pickups = { [-1] = "Ladder", [1] = "Rope", [3] = "Ice Axe" },
+	baseName = "Everest Base Camp",
 	zones = {
-		[-1] = "Everest Base Camp",
-		[0] = "Khumbu Icefall",
-		[1] = "Camp 1",
-		[2] = "Western Cwm",
-		[3] = "Camp 2",
-		[4] = "Lhotse Face",
-		[5] = "Yellow Band (Camp 3)",
-		[6] = "South Col (Camp 4)",
-		[7] = "The Balcony",
-		[8] = "The Step",
-		[9] = "EVEREST SUMMIT",
+		{ f = 0.02, name = "Khumbu Icefall" },
+		{ f = 0.15, name = "Western Cwm" },
+		{ f = 0.3, name = "Lhotse Face" },
+		{ f = 0.45, name = "Yellow Band" },
+		{ f = 0.6, name = "South Col" },
+		{ f = 0.75, name = "The Balcony" },
+		{ f = 0.88, name = "The Step" },
 	},
-	weather = { Clear = 4, Snow = 4, Blizzard = 2, Whiteout = 1, Fog = 2, Tempest = 0.6 },
-	reward = 300,
-	narrows = false,
+	weather = { Clear = 4, Snow = 4, Blizzard = 2, Whiteout = 1, Fog = 2, Tempest = 0.8 },
+	reward = 400,
 	icefall = 0.5,
-	rock = function(k: number): Color3
-		if k <= 1 then
-			return ROCK
-		elseif k <= 4 then
-			return ROCK_LIGHT
-		elseif k <= 6 then
-			return YELLOW
-		end
-		return ROCK_DARK
-	end,
-	slab = function(_k: number): Color3
-		return SNOW
-	end,
+	rockColor = Color3.fromRGB(99, 95, 98),
+	rockTop = Color3.fromRGB(128, 124, 126),
+	snowLine = 0.0,
 })
 
 Mountains.K2 = make({
 	id = "K2",
 	name = "K2 - The Savage Mountain",
 	center = Vector3.new(1200, 0, -1200),
-	R = {
-		[0] = 360, [1] = 330, [2] = 300, [3] = 272, [4] = 245, [5] = 220, [6] = 196, [7] = 173, [8] = 151,
-		[9] = 130, [10] = 110, [11] = 91, [12] = 73, [13] = 56, [14] = 40, [15] = 26, [16] = 14,
-	},
-	base = 30,
-	step = 34,
+	radius = 380,
+	peak = 560,
+	power = 1.0,
+	noise = 55,
+	ridges = 50,
+	band = 19,
+	jitter = 3,
+	seed = 37,
 	baseAlt = 5150,
 	summitAlt = 8611,
 	tempBase = -8,
 	tempTop = -48,
-	ascent = {
-		[-1] = "ladder", [0] = "ice", [1] = "truss", [2] = "ice", [3] = "ladder", [4] = "ice", [5] = "ramp",
-		[6] = "ice", [7] = "ladder", [8] = "ice", [9] = "truss", [10] = "ice", [11] = "ladder", [12] = "ice",
-		[13] = "ice", [14] = "truss", [15] = "ice",
+	checkpoints = checkpoints(0.3, 1.0, 1.8),
+	pads = {
+		{ id = "AbandonedCamp", f = 0.2, angle = 3.0 },
+		{ id = "Radio", f = 0.42, angle = 4.3 },
+		{ id = "PaleClimberPhoto", f = 0.55, angle = 2.4 },
+		{ id = "Shadow", f = 0.66, angle = 5.2 },
+		{ id = "MirrorIce", f = 0.8, angle = 3.6, wall = true },
 	},
-	crevasse = {
-		[0] = "rope", [1] = "bridge", [3] = "rope", [4] = "bridge", [5] = "rope", [7] = "rope",
-		[8] = "bridge", [9] = "rope", [11] = "rope", [12] = "bridge", [14] = "rope", [15] = "rope",
-	},
-	camps = { [2] = "K2 Camp 1", [6] = "K2 Camp 2", [10] = "K2 Camp 3", [13] = "K2 Camp 4" },
-	pickups = {},
+	baseName = "K2 Base Camp",
 	zones = {
-		[-1] = "K2 Base Camp",
-		[0] = "Savage Glacier",
-		[1] = "Advanced Base",
-		[2] = "K2 Camp 1",
-		[3] = "House's Chimney",
-		[4] = "Lower Black Pyramid",
-		[5] = "Upper Black Pyramid",
-		[6] = "K2 Camp 2",
-		[7] = "The Ice Slopes",
-		[8] = "Windy Ledges",
-		[9] = "The Shoulder",
-		[10] = "K2 Camp 3",
-		[11] = "Serac Alley",
-		[12] = "The Bottleneck",
-		[13] = "K2 Camp 4",
-		[14] = "The Traverse",
-		[15] = "Final Ridge",
-		[16] = "K2 SUMMIT",
+		{ f = 0.02, name = "Savage Glacier" },
+		{ f = 0.12, name = "House's Chimney" },
+		{ f = 0.25, name = "Black Pyramid" },
+		{ f = 0.4, name = "The Ice Slopes" },
+		{ f = 0.52, name = "The Shoulder" },
+		{ f = 0.65, name = "Serac Alley" },
+		{ f = 0.75, name = "The Bottleneck" },
+		{ f = 0.85, name = "The Traverse" },
+		{ f = 0.93, name = "Final Ridge" },
 	},
 	weather = { Clear = 2, Snow = 3, Blizzard = 3, Whiteout = 2, Fog = 2, Tempest = 3 },
-	reward = 800,
-	narrows = true,
+	reward = 1000,
 	icefall = 1,
 	gate = "Everest",
-	rock = function(k: number): Color3
-		if k == 4 or k == 5 then
-			return BLACK_ROCK
-		elseif k >= 11 then
-			return ROCK_DARK
-		end
-		return ROCK
-	end,
-	slab = function(_k: number): Color3
-		return SNOW
-	end,
+	rockColor = Color3.fromRGB(64, 62, 68),
+	rockTop = Color3.fromRGB(90, 88, 94),
+	snowLine = 0.0,
 })
 
 Mountains.list = { Mountains.Fuji, Mountains.Everest, Mountains.K2 }
@@ -247,21 +228,20 @@ Mountains.byId = {
 	K2 = Mountains.K2,
 }
 
--- Which mountain is this world position on (or nearest to)?
--- Returns the spec, whether you're actually ON it, and the terrace.
+-- Which mountain is this position on (or nearest to)? Returns the spec,
+-- whether you're actually on its slopes, and how far up you are (0-1).
 function Mountains.at(pos: Vector3): (Spec, boolean, number)
 	local best: Spec = Mountains.Everest
 	local bestD = math.huge
 	for _, m in Mountains.list do
 		local rel = pos - m.center
-		local d = math.max(math.abs(rel.X), math.abs(rel.Z)) - m.R[0]
+		local d = Vector3.new(rel.X, 0, rel.Z).Magnitude - m.radius
 		if d < bestD then
 			best, bestD = m, d
 		end
 	end
-	local on = bestD < 2
-	local k = if on then best.terraceAt(pos.Y) else -1
-	return best, on, k
+	local on = bestD < 4 and pos.Y > 1.5
+	return best, on, if on then best.frac(pos.Y) else 0
 end
 
 return Mountains

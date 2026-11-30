@@ -1,11 +1,12 @@
 -- Camping: pitch your Tent anywhere.
 --   * On flat ground you get a normal tent.
---   * While on an ice wall or ladder you get a PORTALEDGE: a little platform
---     bolted to the cliff with a tent on it, like real big-wall climbers.
+--   * While hanging on a rock face (ice pick) or a ladder you get a
+--     PORTALEDGE: a little platform bolted to the cliff with a tent on it,
+--     like real big-wall climbers.
 -- Sleep in it (you or your friends) to restore Warmth, Energy and your
--- Thermos, and it becomes your respawn point. When EVERYONE on the server
--- is asleep (or you're playing solo) the night passes and the storm on
--- your mountain blows over.
+-- Thermos. When EVERYONE on the server is asleep (or you're playing solo)
+-- the night passes and the storm on your mountain blows over.
+-- (Tents are NOT checkpoints. Only the camps are - or your game pass flag.)
 --
 -- Sometimes, at night or in a storm, something knocks. Three times.
 
@@ -162,29 +163,28 @@ local function placeGround(player: Player, root: BasePart): boolean
 		Net.notify(player, "toast", "Can't camp here", "You need to be standing on something. Or hanging on an ice wall / ladder.")
 		return false
 	end
-	local ahead = workspace:Raycast(root.Position + flat * 6 + Vector3.new(0, 2, 0), Vector3.new(0, -12, 0), rayParams)
-	if not ahead or math.abs(ahead.Position.Y - below.Position.Y) > 1.6 or ahead.Normal.Y < 0.8 then
-		Net.notify(player, "toast", "Not enough flat ground", "Turn around or find a flatter spot (or pitch it on an ice wall!).")
-		return false
-	end
-	local ground = ahead.Position
+	local ground = below.Position
 	local cf = CFrame.lookAt(ground, ground - flat)
 	local m = Build.model(folder, "PlayerTent")
 	local color = TENT_COLORS[(player.UserId % #TENT_COLORS) + 1]
-	Build.tent(m, cf, color, 1)
+	local tent = Build.tent(m, cf, color, 0.85)
+	for _, d in tent:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false -- you camp right where you stand
+		end
+	end
 	-- a little lantern out front
 	local lantern = Build.part(m, Vector3.new(0.6, 0.8, 0.6), cf * CFrame.new(2.6, 0.4, -3.6), C.Gold, { neon = true, collide = false, name = "Lantern" })
 	Build.light(lantern, Color3.fromRGB(255, 200, 120), 12, 1)
 	local hitbox = Build.part(m, Vector3.new(6, 4, 6), cf * CFrame.new(0, 2, 0), C.White, { transparency = 1, collide = false, name = "CampHitbox" })
 	hitbox.CanQuery = false
 	nameTag(m, hitbox, player.DisplayName .. "'s tent")
-	local front = cf * CFrame.new(0, 0, -5)
-	local spawnCf = CFrame.lookAt(front.Position, front.Position + flat)
+	local spawnCf = CFrame.lookAt(ground, ground + flat)
 	local heat = Vitals.registerHeat(ground + Vector3.new(0, 2, 0), 7)
 	local camp: Camp = { model = m, heat = heat, spawn = spawnCf, center = ground + Vector3.new(0, 1, 0), kind = "ground" }
 	camps[player] = camp
 	addPrompts(player, camp, hitbox)
-	Net.notify(player, "toast", "CAMP SET UP!", "Press E at your tent to sleep. Sleeping restores everything and makes it your respawn point.")
+	Net.notify(player, "toast", "CAMP SET UP!", "Press E at your tent to sleep. Sleeping restores warmth, energy and your Thermos.")
 	return true
 end
 
@@ -195,12 +195,28 @@ function Camping.place(player: Player)
 		return
 	end
 	removeCamp(player)
+	rayParams.FilterDescendantsInstances = { char :: Instance, folder }
+	local grounded = workspace:Raycast(root.Position, Vector3.new(0, -4.5, 0), rayParams) ~= nil
+	if grounded then
+		placeGround(player, root)
+		return
+	end
+	-- hanging on something: a ladder, or a rock face in front of you
 	local wall, point, normal = closestWall(root.Position)
 	if wall and point and normal then
 		placeWall(player, root, point, normal)
-	else
-		placeGround(player, root)
+		return
 	end
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude > 0.1 then
+		local hit = workspace:Raycast(root.Position, flat.Unit * 4, rayParams)
+		if hit and math.abs(hit.Normal.Y) < 0.5 then
+			placeWall(player, root, hit.Position, Vector3.new(hit.Normal.X, 0, hit.Normal.Z).Unit)
+			return
+		end
+	end
+	Net.notify(player, "toast", "Can't camp here", "Stand on a ledge, or hang on a rock face / ladder, then click.")
 end
 
 local function everyoneAsleep(): boolean
@@ -249,7 +265,6 @@ sleepCamp = function(player: Player, camp: Camp)
 		local allAsleep = everyoneAsleep()
 		Vitals.restore(player)
 		Vitals.refillThermos(player)
-		Progress.setRespawn(player, camp.spawn)
 		local c = player.Character
 		local r = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if c and r and c == char then
@@ -269,7 +284,7 @@ sleepCamp = function(player: Player, camp: Camp)
 			Weather.clearStorm(m.id)
 			Net.notifyAll("toast", "GOOD MORNING!", "Everyone slept. Hours passed and the storm blew over. Warmth, energy and Thermos restored.")
 		else
-			Net.notify(player, "toast", "You feel rested", "Warmth, energy and Thermos restored. Your tent is now your respawn point. (Time only skips when EVERYONE sleeps.)")
+			Net.notify(player, "toast", "You feel rested", "Warmth, energy and Thermos restored. (Time only skips when EVERYONE sleeps.)")
 		end
 		if knock then
 			Legends.knocked(player)
