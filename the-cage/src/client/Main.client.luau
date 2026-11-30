@@ -149,8 +149,10 @@ Remotes.event("Match").OnClientEvent:Connect(function(snapshot)
 		Menu.refreshQueue()
 	end
 	if wasFighting and not fighting then
-		-- match over and cleaned up; results screen sends us back to the menu
+		-- match over and cleaned up: go straight back to the main menu (not free roam)
 		InputController.resetLocal()
+		HUD.hideResults()
+		ClientState.inMenu = true
 	end
 	applyMode() -- cheap: only acts on changes (also re-shows the mouse for the results screen)
 	ClientState.emit("match", snapshot)

@@ -121,6 +121,10 @@ function HUD.toast(text: string, color: Color3?)
 	end)
 end
 
+function HUD.hideResults()
+	results.Visible = false
+end
+
 local function hideResults()
 	results.Visible = false
 end
