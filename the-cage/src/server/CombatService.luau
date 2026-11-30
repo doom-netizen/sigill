@@ -339,7 +339,7 @@ function CombatService.attack(f: Fighter, moveId: string): boolean
 		return false
 	end
 
-	local speed = f.style.speedMult * (if f.stamina < 20 then 0.82 else 1)
+	local speed = f.style.speedMult * (if f.stamina < 10 then 0.88 else 1)
 	f.blocking = false
 	spendStamina(f, move.stamina)
 	if move.cooldown then
@@ -437,7 +437,7 @@ local function applyHit(f: Fighter, target: Fighter, move: MoveData.Move, blocke
 		local reduction = target.style.blockReduction
 		local chip = dmg * (1 - reduction)
 		target.hp = math.max(1, target.hp - chip)
-		local drain = move.dmg * 1.25 * (move.guardDamage or 1)
+		local drain = move.dmg * Config.BLOCKED_HIT_STAMINA_MULT * (move.guardDamage or 1)
 		spendStamina(target, drain)
 		local shield = target.style.id == "spartan"
 		if target.stamina <= 0 then
@@ -615,14 +615,14 @@ function CombatService.dodge(f: Fighter, dir: string): boolean
 		return false
 	end
 	local t = now()
-	if t < f.dodgeReadyAt or f.stamina < 10 then
+	if t < f.dodgeReadyAt or f.stamina < Config.DODGE_STAMINA then
 		return false
 	end
 	f.dodgeReadyAt = t + Config.DODGE_COOLDOWN
 	f.iframesUntil = t + Config.DODGE_IFRAMES
 	f.busyUntil = t + 0.3
 	f.blocking = false
-	spendStamina(f, 10)
+	spendStamina(f, Config.DODGE_STAMINA)
 	playAnim(f, anim, 1, nil, true)
 	if f.isBot then
 		local cf = f.root.CFrame

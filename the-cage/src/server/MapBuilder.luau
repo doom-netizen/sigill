@@ -285,8 +285,8 @@ local function buildLights(parent: Instance)
 	local spot = Instance.new("SpotLight")
 	spot.Face = Enum.NormalId.Bottom
 	spot.Angle = 95
-	spot.Range = 34
-	spot.Brightness = 5
+	spot.Range = 40
+	spot.Brightness = 7
 	spot.Color = Color3.fromRGB(255, 222, 180)
 	spot.Shadows = true
 	spot.Parent = bulb
@@ -439,6 +439,55 @@ local function buildParking(parent: Instance, cars: Instance)
 	end
 end
 
+
+-- A car parked in the gap of the car ring with its headlights ON, aimed at the chalk
+-- circle so the fight area is properly lit (and throws long dramatic shadows).
+local function buildHeadlightCar(parent: Instance, angleDeg: number, radius: number)
+	local a = math.rad(angleDeg)
+	local pos = Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)
+	local cf = CFrame.lookAt(pos, Vector3.zero)
+	local model = Instance.new("Model")
+	model.Name = "HeadlightCar"
+	local paint = Color3.fromRGB(26, 28, 32)
+	local length = 12.5
+	part(model, { Name = "Body", Size = Vector3.new(6.2, 1.9, length), CFrame = cf * CFrame.new(0, 2.0, 0), Color = paint, Material = Enum.Material.SmoothPlastic, Reflectance = 0.15 })
+	part(model, { Name = "Cabin", Size = Vector3.new(5.6, 1.7, 6), CFrame = cf * CFrame.new(0, 3.8, 0.4), Color = paint, Material = Enum.Material.SmoothPlastic, Reflectance = 0.15 })
+	part(model, { Name = "Glass", Size = Vector3.new(5.7, 1.2, 4.8), CFrame = cf * CFrame.new(0, 3.75, 0.4), Color = Color3.fromRGB(20, 26, 30), Material = Enum.Material.Glass, Transparency = 0.25, Reflectance = 0.3, CanCollide = false })
+	part(model, { Name = "BumperF", Size = Vector3.new(6.3, 0.6, 0.4), CFrame = cf * CFrame.new(0, 1.3, -length / 2 - 0.1), Color = Color3.fromRGB(30, 30, 30), Material = Enum.Material.SmoothPlastic })
+	for _, w in { { -3.0, -length / 2 + 2.4 }, { 3.0, -length / 2 + 2.4 }, { -3.0, length / 2 - 2.4 }, { 3.0, length / 2 - 2.4 } } do
+		part(model, { Name = "Wheel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.9, 2.3, 2.3), CFrame = cf * CFrame.new(w[1], 1.15, w[2]), Color = Color3.fromRGB(18, 18, 18), Material = Enum.Material.SmoothPlastic })
+	end
+	for _, sx in { -2.3, 2.3 } do
+		local lamp = part(model, {
+			Name = "HeadlightOn",
+			Size = Vector3.new(1.3, 0.5, 0.15),
+			-- aimed slightly down so the beams pool on the floor of the circle
+			CFrame = cf * CFrame.new(sx, 2.3, -length / 2 - 0.05) * CFrame.Angles(math.rad(-7), 0, 0),
+			Color = Color3.fromRGB(255, 248, 225),
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+			CastShadow = false,
+		})
+		local beam = Instance.new("SpotLight")
+		beam.Face = Enum.NormalId.Front
+		beam.Angle = 50
+		beam.Range = 60
+		beam.Brightness = 7
+		beam.Color = Color3.fromRGB(255, 244, 220)
+		beam.Shadows = true
+		beam.Parent = lamp
+		local glow = Instance.new("PointLight")
+		glow.Range = 6
+		glow.Brightness = 1.5
+		glow.Color = Color3.fromRGB(255, 240, 210)
+		glow.Parent = lamp
+	end
+	for _, sx in { -2.3, 2.3 } do
+		part(model, { Name = "Taillight", Size = Vector3.new(1.3, 0.45, 0.1), CFrame = cf * CFrame.new(sx, 2.3, length / 2 + 0.02), Color = Color3.fromRGB(200, 10, 10), Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
+	end
+	model.Parent = parent
+end
+
 local function buildProps(parent: Instance)
 	-- burning oil drums near the crowd
 	for i, a in { 200, 340 } do
@@ -585,6 +634,7 @@ function MapBuilder.build(): Model
 		buildStructure(folder("Structure"))
 		buildParking(folder("Markings"), folder("Cars"))
 		buildProps(folder("Props"))
+		buildHeadlightCar(map, 90, 34) -- parked in the gap of the car ring, nose to the circle
 	end
 	buildLights(folder("Lights"))
 	buildChalkCircle(map)

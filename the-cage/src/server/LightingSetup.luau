@@ -40,7 +40,7 @@ function LightingSetup.apply()
 	Lighting.ColorShift_Bottom = Color3.fromRGB(0, 0, 0)
 	Lighting.EnvironmentDiffuseScale = 0.35
 	Lighting.EnvironmentSpecularScale = 0.85
-	Lighting.ExposureCompensation = 0.35
+	Lighting.ExposureCompensation = 0.6
 	Lighting.ShadowSoftness = 0.18
 	Lighting.FogEnd = 100000
 

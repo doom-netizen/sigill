@@ -49,7 +49,7 @@ local function M(id: string, name: string, def: { [string]: any })
 		name = name,
 		anim = anim,
 		dmg = dmg,
-		stamina = def.stamina or math.floor(dmg * 0.8 + 3),
+		stamina = math.max(1, math.floor((def.stamina or (dmg * 0.8 + 3)) * Config.STAMINA_COST_MULT + 0.5)),
 		range = def.range or 4.2,
 		arc = def.arc or 65,
 		hitstun = def.hitstun or (0.25 + dmg * 0.025),

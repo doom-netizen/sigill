@@ -16,9 +16,12 @@ Config.FIGHTER_START_OFFSET = 9 -- distance from centre each fighter starts at
 -- Fighter -----------------------------------------------------------------
 Config.MAX_HP = 100
 Config.MAX_STAMINA = 100
-Config.STAMINA_REGEN = 14 -- per second
-Config.STAMINA_REGEN_DELAY = 0.8 -- seconds after spending before regen starts
-Config.BLOCK_STAMINA_DRAIN = 3 -- per second while holding guard
+Config.STAMINA_REGEN = 30 -- per second
+Config.STAMINA_REGEN_DELAY = 0.35 -- seconds after spending before regen starts
+Config.STAMINA_COST_MULT = 0.45 -- scales every move's stamina cost (lower = tire slower)
+Config.DODGE_STAMINA = 5
+Config.BLOCK_STAMINA_DRAIN = 1 -- per second while holding guard
+Config.BLOCKED_HIT_STAMINA_MULT = 0.7 -- stamina lost per point of damage you block
 Config.FIGHT_WALKSPEED = 11
 Config.BLOCK_WALKSPEED = 6
 Config.LOBBY_WALKSPEED = 13

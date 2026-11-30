@@ -124,7 +124,7 @@ local function attack(input: string)
 		InputController.flash("TOO TIRED")
 		return
 	end
-	local speed = style.speedMult * (if stamina < 20 then 0.82 else 1)
+	local speed = style.speedMult * (if stamina < 10 then 0.88 else 1)
 	buffer = newBuffer
 	lastInputAt = t
 	busyUntil = t + (move.hitTime + move.recovery) / speed
